@@ -41,6 +41,16 @@ function verseCommand(text, inCrisis = verses ? t => verses.pick(t).crisis : nul
 const DOC = /서류|문서|파일|계약서|견적서|제안서|보고서|이력서|명세서|신청서|기획서|pdf|엑셀|워드|한글\s*파일/i, DOCDO = /검토|요약|읽어|확인|봐\s*줘|봐줘|살펴|틀린|오타|맞춤법|고칠|번역|정리|분석|설명|위험|문제|무슨|뭐라|얼마|언제|알려/;
 // "다음 버스는 몇 시에 있어", "10:14분 뒤엔 몇 시에 버스가 있어": about the route shown last
 // the user's own day: "나 내일 스케줄 뭐 있어". "다음 스케줄" alone is about the bus just talked of
+// "내일 3시에 치과 일정 추가해 줘": the day (counted from today), the time and the title; what was not said stays empty
+function eventCommand(text, now) {
+  const t = text.replace(/[\s.,!?]+$/, '').replace(/[.,…]+(?=\s|$)/g, ' ');
+  if (/^(?:메모|할\s*일)|루틴|버스|기차/.test(t) || !/일정|스케줄|스케쥴|캘린더|달력|약속|예약/.test(t)) return null;
+  const m = t.match(/^(.*?)\s*(?:좀\s*)?(?:하나\s*)?(?:추가|등록|저장|기록|입력)?\s*(?:해|넣어|잡아|만들어|적어)\s*(?:줘요?|주세요|줄래요?|놔|둬)$/); if (!m || !/추가|등록|저장|기록|입력|넣어|잡아|만들어|적어/.test(t.slice(m[1].length))) return null;
+  const DATES = /오늘|내일|모레|글피|(?:이번|다음)\s*주(?:말)?|주말|[월화수목금토일]요일|(?:\d{1,2}\s*월\s*)?\d{1,2}\s*일(?!정)/g, day = daysAsked(m[1], now), named = DATES.test(m[1]), at = clockIn(' ' + m[1] + ' ');
+  let time = at.time; if (time && !at.sure && +time.slice(0, 2) < 7) time = String(+time.slice(0, 2) + 12).padStart(2, '0') + time.slice(2); // "3시에 회의" is in the afternoon
+  const title = at.rest.replace(DATES, ' ').replace(/(^|\s)(?:(?:내|나의|구글|도로시)\s+)?(?:일정|스케줄|스케쥴|캘린더|달력)(?:에다가?|에|으로|로|을|를)?(?=\s)/g, ' ').replace(/(^|\s)(?:에|에는|날)(?=\s)/g, ' ').replace(/\s+/g, ' ').trim().replace(/(?:이?라고|[을를])$/, '').slice(0, 100);
+  return { type: 'event', title, time, from: named && day.days > 1 ? null : day.from, outside: /구글|캘린더/.test(t) };
+}
 function agendaCommand(text) {
   const t = text.toLowerCase().replace(/[\s.,!?]+$/, '');
   if (/버스|기차|열차|지하철|전철|비행|배차|시간표|영화|경기|공연|방송|뮤즈|추가|넣어|잡아|등록|취소|지워|페이지|화면|(?:에서|부터).+(?:까지|가는)|\b(?:bus|train|flight|muse|add|page)\b/.test(t) || !/스케줄|스케쥴|일정|약속|캘린더|달력|\b(?:schedule|calendar|appointments?|agenda)\b/.test(t)) return null;
@@ -589,7 +599,7 @@ onOpen.system = () => { readStats(); $('slog').replaceChildren(...notes.slice(-2
 
 // ---- routines: they run while this page is open
 let routines = load('routines', [{ name: '모닝 브리핑', time: '07:30', does: 'briefing', value: '', on: false }]), events = load('events', []);
-const DOES = { briefing: '브리핑 읽기', weather: '날씨 읽기', todos: '할 일 알려주기', say: '화면에 알림', open: '사이트 열기' };
+const DOES = { briefing: '브리핑 읽기', weather: '날씨 읽기', news: '뉴스 읽기', todos: '할 일 알려주기', say: '화면에 알림', open: '사이트 열기' };
 let editing = null;
 function showRoutines() {
   save('routines', routines);
@@ -620,6 +630,27 @@ $('rcancel').onclick = () => $('builder').close();
 $('rdelete').onclick = () => { routines = routines.filter(r => r !== editing); $('builder').close(); showRoutines(); };
 for (const b of document.querySelectorAll('.newroutine')) b.onclick = () => editRoutine(null);
 
+function addEvent({ title, time, from, outside }) {
+  const now = new Date(), day = from === null ? '' : dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + from));
+  if (!title || !time || !day) {
+    const when = day && (from ? +day.slice(5, 7) + '월 ' + +day.slice(8) + '일' : '오늘');
+    held = [when, time, title, (outside ? '캘린더' : '일정') + ' 추가해 줘'].filter(Boolean).join(' '); heldAt = Date.now();
+    return !title ? 'What is it, and when?' : !day ? 'On which day?' : 'At what time?';
+  }
+  const at = new Date(day + 'T' + time); if (at <= now) return 'That time has already passed. Please tell me another time.';
+  if (!events.some(e => e.day === day && e.time === time && e.title === title)) events.push({ day, time, title, done: false });
+  saveEvents();
+  return 'I added it to your schedule: ' + (from ? at.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : 'today') + ' at ' + at.toLocaleTimeString('en-US', { timeStyle: 'short' }) + '.' + (outside ? ' It is in my own list, not in Google Calendar.' : '');
+}
+// a routine made by voice; when the time or the wish is missing she asks, and the next words are added to it
+function addRoutine({ name, time, does, some }) {
+  if (!name || !time) { held = [time && '매일 ' + time, name, '루틴 만들어 줘'].filter(Boolean).join(' '); heldAt = Date.now(); return name ? 'At what time, every day?' : time ? 'What shall I do at that time?' : 'What shall I do, and at what time?'; }
+  const now = new Date(), last = minutesOf(time) <= now.getHours() * 60 + now.getMinutes() ? dayOf(now) : '', same = routines.find(r => r.name === name && r.time === time);
+  if (same) Object.assign(same, { on: true, last }); else routines.push({ name, time, does, value: does === 'say' ? name : '', on: true, last });
+  showRoutines();
+  const clock = new Date(2000, 0, 1, +time.slice(0, 2), +time.slice(3)).toLocaleTimeString('en-US', { timeStyle: 'short' });
+  return 'Your routine is ready. Every day at ' + clock + ' I will ' + { briefing: 'read your briefing', weather: 'read the weather', news: 'read the news', todos: 'tell you your tasks', say: 'remind you' }[does] + '.' + (some ? ' I cannot choose days of the week yet, so it runs every day.' : '');
+}
 const pending = () => todos.filter(t => !t.done), todaysEvents = () => events.filter(e => e.day === dayOf(new Date())).sort((a, b) => a.time.localeCompare(b.time));
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 async function briefing() {
@@ -635,7 +666,7 @@ async function runRoutine(r) {
   const was = mode;
   if (was !== 'off') setMode('busy');
   try {
-    const line = r.does === 'weather' ? await weather('', false) : r.does === 'todos' ? `You have ${pending().length ? plural(pending().length, 'task') : 'no tasks'} left.` : await briefing();
+    const line = r.does === 'weather' ? await weather('', false) : r.does === 'news' ? await readNews('') : r.does === 'todos' ? `You have ${pending().length ? plural(pending().length, 'task') : 'no tasks'} left.` : await briefing();
     $('heard').textContent = r.name; $('text').textContent = line;
     if (was !== 'off') await speak(line);
   } catch (err) { $('text').textContent = r.name + ' 오류: ' + err.message; }
@@ -654,15 +685,17 @@ function saveEvents() { events = events.filter(e => e.day >= dayOf(new Date()));
 function showTimeline() {
   const now = new Date(), today = todaysEvents().map(e => ({ time: e.time, title: e.title, word: e.done ? '지남' : '예정', done: e.done, e }));
   const rows = [...today, ...routines.filter(r => r.on).map(r => ({ time: r.time, title: r.name, word: '루틴', done: r.last === dayOf(now) }))].sort((a, b) => a.time.localeCompare(b.time));
+  for (const e of events.filter(e => e.day > dayOf(now)).sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time))) rows.push({ time: e.time, title: e.title, word: +e.day.slice(5, 7) + '월 ' + +e.day.slice(8) + '일', e });
   $('timeline').replaceChildren(...(rows.length ? rows.map(o => make('li', { className: 'row split' + (o.done ? ' done' : '') }, make('small', { className: 'sky', textContent: o.time }), make('span', { textContent: o.title }), make('small', { textContent: o.word }), ...(o.e ? [make('button', { textContent: '✕', ariaLabel: o.title + ' 삭제', onclick: () => { events = events.filter(e => e !== o.e); saveEvents(); } })] : []))) : [make('li', { className: 'soft', textContent: '오늘 일정이 없어요. 아래에서 추가하세요.' })]));
 }
 $('eventform').onsubmit = e => {
   e.preventDefault();
-  const title = $('eventtitle').value.trim(), time = $('eventtime').value, now = new Date(); if (!title || !time) return;
-  events.push({ day: dayOf(now), time, title, done: minutesOf(time) <= now.getHours() * 60 + now.getMinutes() });
+  const title = $('eventtitle').value.trim(), time = $('eventtime').value, day = $('eventday').value, now = new Date(); if (!title || !time || !day) return;
+  events.push({ day, time, title, done: new Date(day + 'T' + time) <= now });
   $('eventtitle').value = ''; saveEvents();
 };
 onOpen.daily = () => {
+  $('eventday').min = dayOf(new Date()); if (!($('eventday').value >= $('eventday').min)) $('eventday').value = $('eventday').min;
   const ahead = todaysEvents().filter(e => !e.done);
   $('brieftext').textContent = `${here.name} 날씨는 지금 ${$('temp').textContent}, 최고 ${$('high').textContent} 최저 ${$('low').textContent}, 비 올 확률 ${$('rain').textContent}예요. 할 일 ${pending().length}개, 남은 일정 ${ahead.length}개가 있어요.` + (ahead[0] ? ` 다음 일정은 ${ahead[0].time} ${ahead[0].title}.` : '');
   $('scratch').value = $('memo').value; showTimeline();

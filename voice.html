@@ -198,7 +198,7 @@
 </div>
 <div class="screen" data-screen="daily" hidden>
   <div class="col" id="dailyleft"><section class="panel"><header><h2>오늘의 브리핑</h2><button class="chip" id="playbrief">▶ 읽어 주기</button></header><p id="brieftext"></p></section></div>
-  <section class="panel"><header><h2>오늘의 타임라인</h2><span class="tagline sky">TIMELINE</span></header><ul class="scroll" id="timeline"></ul><form id="eventform"><input type="time" id="eventtime" aria-label="일정 시각" required><input type="text" id="eventtitle" aria-label="일정 내용" placeholder="새 일정 (시간이 되면 알려줘요)" maxlength="100" required autocomplete="off"><button>추가</button></form></section>
+  <section class="panel"><header><h2>오늘의 타임라인</h2><span class="tagline sky">TIMELINE</span></header><ul class="scroll" id="timeline"></ul><form id="eventform"><input type="date" id="eventday" aria-label="일정 날짜" required><input type="time" id="eventtime" aria-label="일정 시각" required><input type="text" id="eventtitle" aria-label="일정 내용" placeholder="새 일정 (시간이 되면 알려줘요)" maxlength="100" required autocomplete="off"><button>추가</button></form></section>
   <div class="col" id="dailyright"><section class="panel grow"><header><h2>빠른 메모</h2><span class="tagline violet" id="scratchsaid" role="status"></span></header><textarea id="scratch" aria-label="빠른 메모" placeholder="떠오른 생각을 적어 두세요"></textarea><button class="chip accent" id="scratchsave">+ 기록에 저장</button></section></div>
 </div>
 <div class="screen stock" data-screen="stock" hidden>
@@ -411,7 +411,7 @@ const isStray = text => /^[가-힣]{2}[\s.,!?]*$/.test(text); // "큐어": a wor
 const isScrap = text => /^[가-힣][\s.,!?]*$/.test(text) && !/^[응어네예왜뭐]/.test(text);
 function leansOn(text, local, place) {
   if (local?.type === 'map' && local.place && !/거기|그\s?곳/.test(text)) return false;
-  if (['verse', 'doc', 'brain', 'agenda', 'links', 'connect', 'nolink', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
+  if (['verse', 'doc', 'brain', 'agenda', 'links', 'connect', 'nolink', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'routine', 'event', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
   return (!local || local.type === 'say') && place === null || /^(?:그럼|그러면|그래서|그리고|근데|그런데|아니)(?=[\s,])|거기|그거|그건|그것|그곳|그때|(?:^|\s)그\s|이거|이건|말고|다른|(?:^|\s)(?:또|더)\s|뒤엔|다음|이후|방금|아까|(?:은|는|도)[\s?.!]*$/.test(text);
 }
 const isCorrection = text => text.trim().length > 5 && !/괜찮|됐어|필요\s*없/.test(text) && /^(?:아니|아냐|아니야|아니지|no)(?=[\s,.!아]|$)|그게\s*아니|그거\s*말고|틀렸|잘못\s*(?:알|말|했|들)|내\s*말은|\b(?:that'?s|you'?re|that is) (?:wrong|not)\b|\bi (?:meant|said)\b/i.test(text.trim());
@@ -467,6 +467,35 @@ function memoCommand(text) {
   const m = t.match(new RegExp('^' + to + '\\s+(.+?)\\s*' + any + '$')) || t.match(new RegExp('^(.+?)[\\s,.]+' + to + '\\s*' + any + '$')) || t.match(new RegExp('^(.+?)[\\s,.]*(?:기록|메모)\\s*(?:좀\\s*)?해' + give + '$'))
     || t.match(new RegExp('^(.+?(?:[야다요어아해]|라고|' + it + '))[\\s,.]+저장\\s*(?:좀\\s*)?해' + give + '$')) || t.match(new RegExp('^(?:' + to + '\\s*)?(?:' + it + '\\s*)?(?:기록|메모|저장)\\s*(?:좀\\s*)?해' + give + '[\\s,.:]+(.+)$'));
   const words = m && trim(m[1]); return words ? { type: 'memo', text: words } : null;
+}
+// "메모에", "할 일에 우유 사기", "아침 8시 약 먹기 루틴": the user paused before the end. What is still missing, or ''
+function unfinished(text) {
+  const t = text.replace(/[\s.,!]+$/, '');
+  if (/(?:줘요?|주세요|줄래요?|[해놔둬써])$|추가|저장|기록|만들|[?？]|보여|열어|알려|읽어|지워|삭제|찾아|뭐|몇|있|없|남았|버튼/.test(t)) return '';
+  if (/^메모(?!장)\s*(?:에다가?|에)(?:[\s,.]|$)/.test(t)) return '저장해 줘';
+  if (/^할\s*일\s*(?:목록)?\s*(?:에다가?|에)(?:[\s,.]|$)/.test(t)) return '추가해 줘';
+  if (/^(?:일정|스케줄|캘린더)\s*(?:에다가?|에)(?:[\s,.]|$)/.test(t)) return '추가해 줘';
+  return /\s루틴$/.test(t) ? '만들어 줘' : '';
+}
+// a spoken clock time as HH:MM, and the sentence without it. sure: morning or evening was said, or it can only be one
+function clockIn(s) {
+  const at = s.match(new RegExp('(새벽|아침|오전|낮|점심|오후|저녁|밤)?에?\\s*(?:(\\d{1,2})|(열두|열한|' + Object.keys(KO_NUMBERS).filter(k => !/^(?:[일이삼사오십]|[이삼]십)$/.test(k)).join('|') + '))\\s*(?::\\s*(\\d{2})|시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?)\\s*(?:에|마다|쯤)?(?=\\s)')) || s.match(/(정오|자정)에?/);
+  if (!at) return { time: '', rest: s };
+  let h = at[1] === '정오' ? 12 : at[1] === '자정' ? 0 : at[2] ? +at[2] : { 열두: 12, 열한: 11 }[at[3]] || KO_NUMBERS[at[3]]; const m = +(at[4] || at[5] || (at[6] ? 30 : 0));
+  if (/오후|저녁/.test(at[1]) && h < 12 || at[1] === '밤' && h > 5 && h < 12 || /낮|점심/.test(at[1]) && h < 6) h += 12; else if (/새벽|아침|오전|밤/.test(at[1]) && h === 12) h = 0;
+  return h < 24 && m < 60 ? { time: String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'), sure: !!at[1] || h > 12 || h === 0, rest: s.replace(at[0], ' ') } : { time: '', rest: s };
+}
+// "매일 밤 10시에 약 먹기 루틴 만들어 줘": when, what and how. Without a time or a wish those stay empty, and she asks
+function routineCommand(text) {
+  const t = text.replace(/[\s.,!?]+$/, '').replace(/[.,…]+(?=\s|$)/g, ' '), give = '\\s*(?:줘요?|주세요|줄래요?|놔|둬|봐)';
+  if (/^(?:메모|할\s*일\s*(?:목록)?에)/.test(t)) return null;
+  const body = t.match(new RegExp('^(.*?)\\s*루틴(?:을|를|으로|에|도)?\\s*(.*?)\\s*(?:좀\\s*)?(?:새로\\s*)?(?:하나\\s*)?(?:만들어|추가\\s*해|등록\\s*해|설정\\s*해|저장\\s*해|넣어)' + give + '$')), daily = !body && t.match(new RegExp('^(?:매일|날마다)\\s+(.*(?:알려|말해|읽어|깨워)' + give + ')$'));
+  if (!body && !daily) return null;
+  const at = clockIn(' ' + (body ? body[1] + ' ' + body[2] : daily[1]) + ' '), s = at.rest, time = at.time;
+  const some = /매주|평일|주말|[월화수목금토일]요일|매달|매월/.test(s);
+  const name = s.replace(/으라고(?=\s)/, '기').replace(/(^|\s)(?:매일(?:매일)?|날마다|나한테|나에게|도로시야?|이라는|라는|하는|좀)(?=\s)/g, ' ').replace(new RegExp('\\s*(?:(?:이?라고|을|를)\\s*)?(?:알려|말해|읽어)(?:' + give + '|\\s*주는)\\s*$'), '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const does = /브리핑/.test(name) ? 'briefing' : /날씨/.test(name) ? 'weather' : /뉴스/.test(name) ? 'news' : /할\s*일/.test(name) ? 'todos' : 'say';
+  return { type: 'routine', name, time, does, some };
 }
 function koreanCommand(text) {
   let t = text.toLowerCase().replace(/[\s.,!?]+$/, '');
@@ -1061,6 +1090,8 @@ async function run(c) {
     const n = showNotes();
     return n ? 'I found ' + n + (n === 1 ? ' note.' : ' notes.') + ' They are on your screen.' : 'I could not find that in your notes.';
   }
+  if (c.type === 'routine') return addRoutine(c);
+  if (c.type === 'event') return addEvent(c);
   if (c.type === 'memo') {
     const box = savedBox; savedBox = '';
     if (!c.text) return 'What shall I write down? Tell me, and end with: save it.';
@@ -1095,13 +1126,13 @@ const chat = async (messages, temperature = 0.7, longest = 1024) => {
   took.llm = Date.now() - began;
   return (data.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>|\p{Extended_Pictographic}/gu, '').trim();
 };
-let savedBox = '', lastAsked = '', lastReply = '', lastTime = 0, lastType = '', doubted = null, museNext = false;
+let held = '', heldAt = 0, savedBox = '', lastAsked = '', lastReply = '', lastTime = 0, lastType = '', doubted = null, museNext = false;
 // "그럼 기차는?" after a route becomes "토론토에서 해밀턴 가는 기차는 몇 시에 있어", so every rule below understands it
 const keepTalk = () => helperPost('/talk', { time: Date.now(), turns: history.slice(1).slice(-20).map(h => ({ role: h.role, content: h.content.slice(0, 600) })), route: routeNow }).catch(err => console.warn('talk', err));
 async function inContext(text) {
   const old = history.length < 3 || Date.now() - lastTime > 7200000;
   if (old && KOREAN.test(text) || docWait || doubted || museNext || MAIL.test(text) || SECRET.test(text) || museRequest(text) || isFiller(text)) return text;
-  const plain = openWord(text), local = memoCommand(text) || verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || linkCommand(text) || agendaCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  const plain = openWord(text), local = memoCommand(text) || routineCommand(text) || eventCommand(text, new Date()) || verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || linkCommand(text) || agendaCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   if (!leansOn(text, local, weatherPlace(text))) return text;
   $('status').textContent = '앞 이야기와 이어 보는 중';
   const talk = old ? '(none)' : history.slice(1).slice(-6).map(h => (h.role === 'user' ? 'User: ' : 'Assistant: ') + h.content.slice(0, 400)).join('\n');
@@ -1122,6 +1153,15 @@ function keepTrail(more) {
 async function ask(said) {
   spokenWords = said; const began = Date.now(), from = mapOpen ? 'map ' + here.name : view || 'main';
   said = unnamed(said); if (!said) { keepTrail({ heard: spokenWords, reply: 'Yes, Master?' }); return greet(); }
+  said = said.replace(/\s*(?:\.{2,}|…+)[\s,.]*/g, ' ').trim() || said;
+  if (held && Date.now() - heldAt < 30000 && !/^(?:아니(?:야|요)?|됐어요?|취소(?:해\s*줘?)?|그만)[\s.!]*$/.test(said)) said = /줘$/.test(held) ? said + ' ' + held : held + ' ' + said;
+  held = '';
+  const missing = unfinished(said);
+  if (missing) { // she waits for the rest; after ten quiet seconds she takes it as it is
+    held = said; const at = heldAt = Date.now(); $('heard').textContent = said + ' …'; $('text').textContent = '계속 말씀하세요';
+    setTimeout(() => { if (!held || heldAt !== at || mode === 'busy' || mode === 'off') return; const whole = held + ' ' + missing; held = ''; if (/^(?:메모|할\s*일|일정|스케줄|캘린더)\s*(?:목록)?\s*(?:에다가?|에)$/.test(whole.slice(0, -missing.length).trim())) return void ($('text').textContent = ''); setMode('busy'); ask(whole).catch(err => { $('text').textContent = '오류: ' + err.message; setMode('wake'); }); }, 10000);
+    return setMode('command');
+  }
   if (isScrap(said)) { $('heard').textContent = said; $('text').textContent = UNCLEAR; keepTrail({ heard: spokenWords, reply: UNCLEAR }); await speak(UNCLEAR); return setMode('command'); }
   if (/^(?:도로시야?\s+)?(?:(?:이거|그거|이것|그것|방금\s*(?:거|한\s*말))\s*(?:도|좀)?\s*)?(?:꼭\s*)?기억해\s*(?:줘|둬|놔|주세요)?[\s.!]*$/.test(said) && lastAsked && !sight) said = lastAsked.replace(/[\s.!]+$/, '') + '라고 기억해 줘';
   // "save this": what is typed in the memo box, or else the last thing said
@@ -1133,9 +1173,9 @@ async function ask(said) {
   $('sources').replaceChildren();
   const doubt = doubted, soon = asked - lastTime < 180000, plain = openWord(command); doubted = null; lastTime = asked;
   const place = weatherPlace(command);
-  let local = memoCommand(command) || verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || linkCommand(command) || agendaCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  let local = memoCommand(command) || routineCommand(command) || eventCommand(command, new Date()) || verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || linkCommand(command) || agendaCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   // asked twice in three minutes: something was wrong with the answer. Timers and the like are simply wanted twice, and a failed try is a retry.
-  const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'memo', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
+  const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'memo', 'routine', 'event', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
   const fixing = doubt && !twice && local?.type !== 'verse' && (isCorrection(command) || !local && place === null);
   let asking = '', did = local?.type;
   if (twice && !doubt) { doubted = { asked: before, answered }; asking = 'You asked me that twice. Was my answer wrong? Tell me what you wanted instead.'; }
