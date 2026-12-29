@@ -253,7 +253,7 @@
   <svg id="hours" role="img" aria-label="앞으로 24시간 기온"></svg></section>
 <section class="panel"><header><div class="tabs"><button class="chip" data-pane="panenotes" aria-pressed="true">기록</button><button class="chip" data-pane="panememo" aria-pressed="false">메모</button><button class="chip" data-pane="paneabout" aria-pressed="false">알아둘 것</button></div><span class="tagline soft">NOTES</span></header>
   <div class="pane" id="panenotes"><input type="text" id="findnote" aria-label="기록에서 찾기" placeholder="기록 검색..." autocomplete="off"><div id="notelist" tabindex="0" aria-label="기록"></div></div>
-  <div class="pane" id="panememo" hidden><textarea id="memo" aria-label="메모" placeholder="적으면 자동으로 저장돼요"></textarea></div>
+  <div class="pane" id="panememo" hidden><textarea id="memo" aria-label="메모" placeholder="적고 저장을 누르면 도로시도 기억해요"></textarea><div class="split"><small class="soft" id="memosaid" role="status"></small><button class="chip accent" id="memosave">저장</button></div></div>
   <div class="pane" id="paneabout" hidden><textarea id="about" aria-describedby="aboutnote" aria-label="도로시가 알아둘 것" maxlength="1500" placeholder="하는 일, 원하는 말투"></textarea><button class="chip" id="showlearned">배운 것 보기</button><div id="aboutnote">엔비디아로 전송돼요. 하루 한 번 대화를 정리해요(메일 얘기 제외). 비밀번호·계좌는 적지 마세요. 답할 때 관련 기록도 함께 보내요.</div></div></section>
 <nav id="links" aria-label="바로가기"></nav>
 </aside>

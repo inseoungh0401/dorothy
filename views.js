@@ -676,6 +676,7 @@ async function keep(who, box, said) {
   said.textContent = '기록에 저장했어요'; return true;
 }
 $('scratchsave').onclick = async () => { if (await keep('메모', $('scratch'), $('scratchsaid'))) { $('scratch').value = ''; $('scratch').oninput(); } };
+$('memosave').onclick = async () => { if (await keep('메모', $('memo'), $('memosaid'))) { $('memo').value = ''; $('memo').oninput(); } };
 
 // ---- brain: the notes in D:\Dorothy
 let brain = [], links = [], chosen = null, by = 0.4, bx = 0.2, brainQuery = '';
