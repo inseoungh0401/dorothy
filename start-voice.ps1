@@ -4,7 +4,7 @@ $notes = 'D:\Dorothy'  # one Markdown file per day; Obsidian can open this folde
 New-Item -ItemType Directory -Force $notes, "$notes\inbox", "$notes\outbox", "$notes\status", "$notes\files", "$notes\talk", "$notes\log" | Out-Null
 $static = "$root\src\src\openjarvis\server\static"
 New-Item -ItemType Directory -Force $static | Out-Null
-foreach ($file in 'voice.html', 'views.js', 'views.css', 'land.js', 'leaflet.js', 'leaflet.css', 'satellites.json', 'exo2.woff2', 'jetbrains.woff2') { Copy-Item "$PSScriptRoot\$file" $static -Force }
+foreach ($file in 'voice.html', 'views.js', 'views.css', 'saju.js', 'land.js', 'leaflet.js', 'leaflet.css', 'satellites.json', 'exo2.woff2', 'jetbrains.woff2') { Copy-Item "$PSScriptRoot\$file" $static -Force }
 if (Test-Path "$PSScriptRoot\start-sound.mp3") { Copy-Item "$PSScriptRoot\start-sound.mp3" $static -Force }  # the opening sound, chosen by the user
 if (Test-Path "$PSScriptRoot\homes.json") { Copy-Item "$PSScriptRoot\homes.json" $static -Force }  # the user's own homes on the map
 if (Test-Path "$PSScriptRoot\verses.js") { Copy-Item "$PSScriptRoot\verses.js", "$PSScriptRoot\verses-en.json" $static -Force }  # the private verse collection; everything else works without it

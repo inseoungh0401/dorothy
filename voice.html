@@ -173,7 +173,7 @@
 <body data-mode="off" class="cold">
 <div id="world"></div>
 <div id="views" hidden>
-<nav id="viewnav" aria-label="화면 이동"><button class="chip" data-view="">← CONTROL ROOM</button><button class="chip" data-view="globe">GLOBE</button><button class="chip" data-view="local">LOCAL INTEL</button><button class="chip" data-view="system">SYSTEM</button><button class="chip" data-view="brain">BRAIN</button><button class="chip" data-view="daily">DAILY</button><button class="chip" data-view="stock">STOCK</button></nav>
+<nav id="viewnav" aria-label="화면 이동"><button class="chip" data-view="">← CONTROL ROOM</button><button class="chip" data-view="globe">GLOBE</button><button class="chip" data-view="local">LOCAL INTEL</button><button class="chip" data-view="system">SYSTEM</button><button class="chip" data-view="brain">BRAIN</button><button class="chip" data-view="daily">DAILY</button><button class="chip" data-view="stock">STOCK</button><button class="chip" data-view="saju">SAJU</button></nav>
 <div class="screen" data-screen="local" hidden>
   <div class="col"><section class="panel"><header><h2><span id="localname">서울</span> 날씨와 공기</h2><span class="tagline green" id="localtime"></span></header><div class="cells big"><div><small>기온</small><span class="sky" id="ltemp">–</span></div><div><small id="lpm10word">PM10</small><span class="green" id="lpm10">–</span></div><div><small id="lpm25word">PM2.5</small><span class="green" id="lpm25">–</span></div></div><div class="soft" id="lsky" role="status"></div></section>
     <section class="panel grow"><header><h2>반경 5km 주요 장소</h2><span class="tagline violet">NEARBY</span></header><ul class="scroll" id="lplaces"></ul></section></div>
@@ -193,7 +193,7 @@
 </div>
 <div class="screen" data-screen="brain" hidden>
   <section class="panel"><header><h2>기록 보관함</h2><span class="tagline sky">D:\Dorothy</span></header><div style="display:flex;gap:4px"><input type="text" id="brainfind" aria-label="기록 검색" placeholder="기록 검색..." autocomplete="off"><button class="chip accent" id="newnote">+ 새 노트</button></div><div class="scroll" id="tree"></div></section>
-  <section class="panel"><header><h2>지식 구체</h2><span class="tagline green" id="braincount"></span></header><canvas id="brainball" role="img" aria-label="기록들의 연결을 보여주는 구체"></canvas><div class="tagline"><span class="amber">● 주제</span> <span class="green">● 기억</span> <span class="violet">● 메모</span> <span class="soft">끌어서 돌리기</span></div></section>
+  <section class="panel"><header><h2>지식 구체</h2><span class="tagline green" id="braincount"></span></header><canvas id="brainball" role="img" aria-label="기록들의 연결을 보여주는 구체"></canvas><div class="tagline"><span>◉ 주제</span> <span>● 기억</span> <span>○ 메모</span> <span class="soft">끌어서 돌리기</span><label class="solid">불투명도 <input type="range" id="brainsolid" aria-label="브레인 불투명도" min="15" max="100" step="5"></label></div></section>
   <div class="col"><section class="panel grow"><header><h2>노트</h2><span class="tagline violet">NOTE</span></header><div class="scroll" id="notebox" aria-live="polite"></div></section><section class="panel grow"><header><h2>연결된 노트</h2><span class="tagline violet">LINKS</span></header><ul class="scroll" id="near"></ul></section></div>
 </div>
 <div class="screen" data-screen="daily" hidden>
@@ -206,6 +206,19 @@
   <section class="panel"><header><h2>차트</h2><span class="tagline green">15분 지연</span></header><div class="chips" id="susa"></div><iframe id="schart" title="주식 차트"></iframe></section>
   <div class="col"><section class="panel"><header><h2>한국 주식</h2><span class="tagline violet">네이버 증권 ↗</span></header><div class="chips" id="skorea"></div><form id="stockform"><input type="text" id="stockname" aria-label="한국 종목 이름" placeholder="다른 종목 이름" autocomplete="off"><button>보기</button></form></section>
     <section class="panel grow"><header><h2>주식 뉴스</h2><span class="tagline sky">GOOGLE NEWS</span></header><div class="chips" id="stopics"></div><ul class="scroll" id="snews"></ul></section></div>
+</div>
+<div class="screen saju" data-screen="saju" hidden>
+  <div class="col"><section class="panel"><header><h2>태어난 때</h2><span class="tagline">BIRTH</span></header><form id="sajuform">
+    <label>이름<input type="text" id="sjname" maxlength="20" autocomplete="off" required></label>
+    <label>생년월일<input type="date" id="sjdate" min="1900-01-01" max="2100-12-31" required></label>
+    <label>태어난 시각 (모르면 비워 두세요)<input type="time" id="sjtime"></label>
+    <label>성별<select id="sjsex"><option value="">고르지 않음</option><option value="male">남자</option><option value="female">여자</option></select></label>
+    <label class="tick"><input type="checkbox" id="sjlunar"> 음력 생일</label><label class="tick"><input type="checkbox" id="sjleap"> 윤달</label>
+    <label class="tick"><input type="checkbox" id="sjsun" checked> 서울 태양시로 맞추기</label>
+    <button class="chip accent">사주 보기</button><small class="soft" id="sjsaid" role="status"></small></form></section>
+    <section class="panel grow"><header><h2>저장한 사람</h2><span class="tagline">PEOPLE</span></header><ul class="scroll" id="sjpeople"></ul></section></div>
+  <section class="panel"><header><h2 id="sjtitle">사주팔자</h2><span class="tagline" id="sjwhen">FOUR PILLARS</span></header><div class="scroll"><div id="sjpillars"></div><b class="tagline">오행</b><div id="sjfive"></div><b class="tagline" id="sjluckname">대운</b><div id="sjluck"></div></div></section>
+  <section class="panel"><header><h2>풀이</h2><span class="chips"><button class="chip" id="sjread">사주 풀이</button><button class="chip" id="sjtoday">오늘 운세</button></span></header><div class="scroll" id="sjtext" aria-live="polite"></div><small class="soft">전통 문화로 재미있게 봐 주세요. 중요한 결정의 근거로 쓰지는 마세요.</small></section>
 </div>
 <div class="screen globe" data-screen="globe" hidden>
   <canvas id="globeball" aria-hidden="true"></canvas><canvas id="globetop" role="img" aria-label="돌려 볼 수 있는 지구본"></canvas>
@@ -225,7 +238,7 @@
 </aside>
 <main>
   <div class="top"><h1>DOROTHY</h1>
-    <div class="nav"><button class="chip green" data-view="local">LOCAL</button><button class="chip violet" data-view="system">SYSTEM</button><button class="chip sky" data-view="brain">BRAIN</button><button class="chip green" data-view="daily">DAILY</button><button class="chip violet" data-view="stock">STOCK</button></div>
+    <div class="nav"><button class="chip green" data-view="local">LOCAL</button><button class="chip violet" data-view="system">SYSTEM</button><button class="chip sky" data-view="brain">BRAIN</button><button class="chip green" data-view="daily">DAILY</button><button class="chip violet" data-view="stock">STOCK</button><button class="chip sky" data-view="saju">SAJU</button></div>
     <div><button class="chip sky" id="eyeon" aria-pressed="false" title="카메라 켜기, 끄기">EYE</button><button class="chip" id="maponly" aria-pressed="false">지도만 보기</button><button class="chip" id="closemap">지도 닫기</button><button class="chip" id="rest" aria-label="대기로 돌아가기" title="대기로 돌아가기">IDLE</button><button class="chip" id="talk" aria-label="바로 말하기" title="바로 말하기 (스페이스바)">LISTENING</button><span class="chip state" id="speaking">SPEAKING</span><button class="chip" id="full" aria-label="전체 화면" title="전체 화면">⛶</button></div></div>
   <div class="stage"><div>
     <canvas id="c" aria-hidden="true"></canvas>
@@ -267,6 +280,7 @@
 <div id="maptime"><button class="chip" id="mapfold" aria-expanded="true" aria-label="시간표 접기" title="접기">－</button><b id="mapname"></b><span id="mapclock"></span><small id="mapday"></small><small id="mapsky" class="sky"></small><small id="mapsaid" class="green" role="status"></small><ol id="mapsteps"></ol><button class="chip" id="mapadd"></button></div>
 <script src="leaflet.js"></script>
 <script src="land.js"></script>
+<script src="saju.js"></script>
 <script>
 // LOGIC-START
 const RATE = 16000, FRAME = 1024, SEC = FRAME / RATE;
@@ -418,7 +432,7 @@ const isStray = text => /^[가-힣]{2}[\s.,!?]*$/.test(text); // "큐어": a wor
 const isScrap = text => /^[가-힣][\s.,!?]*$/.test(text) && !/^[응어네예왜뭐]/.test(text);
 function leansOn(text, local, place) {
   if (local?.type === 'map' && local.place && !/거기|그\s?곳/.test(text)) return false;
-  if (['verse', 'doc', 'brain', 'agenda', 'links', 'connect', 'nolink', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'routine', 'event', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
+  if (['verse', 'doc', 'brain', 'agenda', 'links', 'connect', 'nolink', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'control', 'saju', 'done', 'memo', 'routine', 'event', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
   return (!local || local.type === 'say') && place === null || /^(?:그럼|그러면|그래서|그리고|근데|그런데|아니)(?=[\s,])|거기|그거|그건|그것|그곳|그때|(?:^|\s)그\s|이거|이건|말고|다른|(?:^|\s)(?:또|더)\s|뒤엔|다음|이후|방금|아까|(?:은|는|도)[\s?.!]*$/.test(text);
 }
 const isCorrection = text => text.trim().length > 5 && !/괜찮|됐어|필요\s*없/.test(text) && /^(?:아니|아냐|아니야|아니지|no)(?=[\s,.!아]|$)|그게\s*아니|그거\s*말고|틀렸|잘못\s*(?:알|말|했|들)|내\s*말은|\b(?:that'?s|you'?re|that is) (?:wrong|not)\b|\bi (?:meant|said)\b/i.test(text.trim());
@@ -1077,7 +1091,9 @@ async function run(c) {
   if (c.type === 'sat') return satCommand(c.name, c.on);
   if (c.type === 'weather') return weather(c.place, c.tomorrow);
   if (c.type === 'muse') return askMuse(c.request);
-  if (c.type === 'view') { showView(c.view); if (c.lakes) $('golakes').click(); return 'Here is ' + { globe: 'the globe', local: 'the local page', system: 'the system page', brain: 'the brain map, with ' + notes.length + ' notes. Ask me for the contents and I will tell you what I remember', daily: 'your day', stock: 'the stock page', '': 'the main screen' }[c.view] + '.'; }
+  if (c.type === 'view') { showView(c.view); if (c.lakes) $('golakes').click(); return 'Here is ' + { globe: 'the globe', local: 'the local page', system: 'the system page', brain: 'the brain map, with ' + notes.length + ' notes. Ask me for the contents and I will tell you what I remember', daily: 'your day', stock: 'the stock page', saju: 'the four pillars page', '': 'the main screen' }[c.view] + '.'; }
+  if (c.type === 'saju') return sajuFor(c);
+  if (c.type === 'control') { if (!c.el) { const f = controlCommand(c.name + (c.act === 'on' ? ' 켜 줘' : c.act === 'off' ? ' 꺼 줘' : ' 눌러 줘'), true); if (!f || f.el.matches('.erase')) return 'I could not find that button.'; c = f; } return useControl(c); }
   if (c.type === 'press') {
     const found = closest(c.text, [...document.querySelectorAll('button,a,input[type=checkbox]')].filter(el => el.id !== 'start' && el.checkVisibility()), el => el.getAttribute('aria-label') || el.firstChild?.textContent || el.closest('li')?.querySelector('span').textContent || '');
     if (!found) return 'I could not find that button.';
@@ -1139,7 +1155,7 @@ const keepTalk = () => helperPost('/talk', { time: Date.now(), turns: history.sl
 async function inContext(text) {
   const old = history.length < 3 || Date.now() - lastTime > 7200000;
   if (old && KOREAN.test(text) || docWait || doubted || museNext || MAIL.test(text) || SECRET.test(text) || museRequest(text) || isFiller(text)) return text;
-  const plain = openWord(text), local = memoCommand(text) || routineCommand(text) || eventCommand(text, new Date()) || verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || linkCommand(text) || agendaCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  const plain = openWord(text), local = controlCommand(text) || sajuCommand(text) || memoCommand(text) || routineCommand(text) || eventCommand(text, new Date()) || verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || linkCommand(text) || agendaCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   if (!leansOn(text, local, weatherPlace(text))) return text;
   $('status').textContent = '앞 이야기와 이어 보는 중';
   const talk = old ? '(none)' : history.slice(1).slice(-6).map(h => (h.role === 'user' ? 'User: ' : 'Assistant: ') + h.content.slice(0, 400)).join('\n');
@@ -1180,9 +1196,9 @@ async function ask(said) {
   $('sources').replaceChildren();
   const doubt = doubted, soon = asked - lastTime < 180000, plain = openWord(command); doubted = null; lastTime = asked;
   const place = weatherPlace(command);
-  let local = memoCommand(command) || routineCommand(command) || eventCommand(command, new Date()) || verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || linkCommand(command) || agendaCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  let local = controlCommand(command) || sajuCommand(command) || memoCommand(command) || routineCommand(command) || eventCommand(command, new Date()) || verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || linkCommand(command) || agendaCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   // asked twice in three minutes: something was wrong with the answer. Timers and the like are simply wanted twice, and a failed try is a retry.
-  const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'memo', 'routine', 'event', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
+  const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'memo', 'routine', 'event', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'control', 'saju', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
   const fixing = doubt && !twice && local?.type !== 'verse' && (isCorrection(command) || !local && place === null);
   let asking = '', did = local?.type;
   if (twice && !doubt) { doubted = { asked: before, answered }; asking = 'You asked me that twice. Was my answer wrong? Tell me what you wanted instead.'; }
@@ -1190,6 +1206,7 @@ async function ask(said) {
   else if (doubt && /^(?:응|어|네|예|그래|틀렸어요?|응 틀렸어|네 틀렸어요|yes|wrong)[\s.!]*$/i.test(command)) { doubted = doubt; asking = 'I am sorry. What did you want instead?'; }
   if (!(local?.type === 'map' && local.place) && !['view', 'verse', 'brain', 'agenda', 'links', 'connect', 'nolink', 'guide', 'tell', 'eye', 'look', 'times', 'route'].includes(local?.type) && (twice || fixing && !(doubt.unclear && local) || ruleFailed(command, memories(notes).filter(m => m.kind === '실수').map(m => m.text)))) local = null;
   // it only recognised the word "open": let the model work out what was meant, and keep this answer in reserve
+  if (!local || local.type === 'say' && local.reply.startsWith('I can open') || local.type === 'map' && local.place) local = controlCommand(command, true) || local;
   const unsure = local?.type === 'say' && local.reply.startsWith('I can open') ? local.reply : '';
   if (unsure) local = null;
   const named = museRequest(command);
@@ -1218,7 +1235,7 @@ async function ask(said) {
     const now = new Date().toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' });
     // choosing and answering are asked at the same time: one model doing both says "done" without doing it
     const recent = history.slice(1).slice(-6), [picked, answer] = await Promise.all([
-      chat([{ role: 'system', content: ACTIONS }, { role: 'user', content: (recent.length ? 'Said just before:\n' + recent.slice(-2).map(h => h.role + ': ' + h.content.slice(0, 300)).join('\n') + '\n\n' : '') + (lessons.length ? 'Corrections the user made on earlier days:\n' + lessons.join('\n') + '\n\n' : '') + (sight ? 'The camera is on.\n' : '') + 'City on the map: ' + here.name + '\n\n' + (doubt ? 'The user asked before: ' + doubt.asked + '\nThe answer was wrong: ' + doubt.answered.slice(0, 200) + '\nChoose something different that fits better, about the same kind of thing: a cafe stays a cafe.\n\n' : '') + 'The user now says: "' + command + '"\nOutput one ACTION line or CHAT.' }], 0).catch(() => ''),
+      chat([{ role: 'system', content: ACTIONS }, { role: 'user', content: (recent.length ? 'Said just before:\n' + recent.slice(-2).map(h => h.role + ': ' + h.content.slice(0, 300)).join('\n') + '\n\n' : '') + (lessons.length ? 'Corrections the user made on earlier days:\n' + lessons.join('\n') + '\n\n' : '') + (sight ? 'The camera is on.\n' : '') + 'City on the map: ' + here.name + '\nControls on the screen: ' + controlNames().join(', ') + '\n\n' + (doubt ? 'The user asked before: ' + doubt.asked + '\nThe answer was wrong: ' + doubt.answered.slice(0, 200) + '\nChoose something different that fits better, about the same kind of thing: a cafe stays a cafe.\n\n' : '') + 'The user now says: "' + command + '"\nOutput one ACTION line or CHAT.' }], 0).catch(() => ''),
       chat([{ role: 'system', content: history[0].content + ' It is now ' + now + ' (' + new Date().toTimeString().slice(0, 5) + ' on the 24-hour clock).' + (about ? '\n\nWhat the user wants you to know and follow:\n' + about : '') + memory + corrected + onScreen() + (guiding ? '\n\nThis is open on the screen. Answer questions about it from here; when it is steps, one at a time when asked for the next:\n' + guiding : '') + '\nThis is one continuing conversation: build on what was just said, and do not start over. If you do not know something, say so plainly instead of guessing.' }, ...recent, { role: 'user', content: command + '\n\n(Answer in English only.)' }]),
     ]), action = isFiller(command) ? null : actionOf(isStray(command) && !/^ACTION (?:map|weather|unclear)/m.test(picked) && /ACTION/.test(picked) ? 'ACTION unclear' : picked);
     trail.picked = String(picked).slice(0, 200);

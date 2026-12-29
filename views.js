@@ -1,6 +1,6 @@
 // The five extra screens. They live in the same page as the voice, so the microphone never stops.
 // LOGIC-START
-const VIEWS = { local: /로컬(?:\s*인텔)?|동네(?:\s*소식)?|local(?: intel)?/, system: /시스템(?:\s*상태)?|system/, brain: /브레인|브래인|브레인\s*맵|지식\s*구체|brain/, daily: /데일리(?:\s*브리핑)?|일정|오늘\s*일정|daily/, globe: /지구본?|3d\s*지구본?|글로벌|글로버|글로브|globe|global|glover|glove/, stock: /주식(?:\s*시장)?|증시|증권|stocks?|stock market/, '': /컨트롤\s*룸|메인(?:\s*화면)?|처음\s*화면|홈|control room|home/ };
+const VIEWS = { local: /로컬(?:\s*인텔)?|동네(?:\s*소식)?|local(?: intel)?/, system: /시스템(?:\s*상태)?|system/, brain: /브레인|브래인|브레인\s*맵|지식\s*구체|brain/, daily: /데일리(?:\s*브리핑)?|일정|오늘\s*일정|daily/, globe: /지구본?|3d\s*지구본?|글로벌|글로버|글로브|globe|global|glover|glove/, stock: /주식(?:\s*시장)?|증시|증권|stocks?|stock market/, saju: /사주(?:팔자)?|만세력|saju/, '': /컨트롤\s*룸|메인(?:\s*화면)?|처음\s*화면|홈|control room|home/ };
 const topicOf = text => text.split(/\s+/).filter(w => !/^(오늘의?|지금|현재|최신|최근|주요|요즘|새로운|무슨|한국의?|국내|뉴스|소식|today'?s?|latest|top|the|korean?|news)$/i.test(w)).join(' ').replace(/(에 대한|의|관련)$/, '').trim();
 // said on its own, such a word asks for nothing new
 const isFiller = text => /^(please|ok|okay|yes|yeah|no|thanks?|thank you|hello|hi|you|uh|um|네|예|응|어|아니요?|그래|고마워요?|안녕(하세요)?|부탁해)[\s.,!?]*$/i.test(text.trim());
@@ -193,7 +193,7 @@ let verses = null;
 const searchResults = content => content.split(/\n+---\n+/).map(part => ({ title: part.match(/^###\s*(.+)$/m)?.[1].trim() || '', url: part.match(/^Source:\s*(https?:\/\/\S+)/m)?.[1] || '', words: part.match(/^Summary:\s*([^]*)/m)?.[1].trim().slice(0, 900) || '' })).filter(r => r.url && r.title && !/bing\.com\/aclick|duckduckgo\.com\/y\.js|googleadservices/.test(r.url)); // adverts
 function viewCommand(text) {
   if (/^(?:도로시야?\s+)?(?:우리\s*)?(?:새(?:로운)?\s*(?:이야기|얘기|대화|주제)|(?:대화|이야기|얘기)\s*(?:새로|처음부터|초기화))/.test(text.trim())) return { type: 'fresh' };
-  const t = text.toLowerCase().replace(/[\s.,!?]+$/, '').replace(/^(?:(?:야|자|저기|ok|okay|hey|now)[\s,]+)+/, '').replace(/^(?:can|could|would) you (?:please |just )*/, '').replace(/^(please|show me|go to|open)( the)? /, 'open ');
+  let t = text.toLowerCase().replace(/^(?:내|나의|우리)\s+(?=브레인|브래인|데일리|시스템|메인|사주\s*(?:페이지|화면))/, '').replace(/[\s.,!?]+$/, '').replace(/^(?:(?:야|자|저기|ok|okay|hey|now)[\s,]+)+/, '').replace(/^(?:can|could|would) you (?:please |just )*/, '').replace(/^(please|show me|go to|open)( the)? /, 'open ');
   if (/^(오늘\s*)?브리핑\s*(좀\s*)?(해|읽어|들려|시작해?|재생해?)?\s*(줘|주세요|줄래)?$|^(open )?(daily )?briefing$|^brief me$/.test(t)) return { type: 'briefing' };
   const town = t.match(/^(?:내\s*)?(?:도시|지역)(?:\s*목록)?에(서)?\s+(.+?)\s*(?:을|를|좀|도)?\s*(추가|넣어|저장|빼|지워|삭제|제거)/) || t.match(/^(.+?)\s*(?:을|를|은|는|도)?\s*(?:내\s*)?(?:도시|지역)(?:\s*목록)?에(서)?\s*(?:좀\s*)?(추가|넣어|저장|빼|지워|삭제|제거)/)?.map((v, i, m) => m[[0, 2, 1, 3][i]]);
   if (town) return { type: 'city', name: town[2], add: /추가|넣어|저장/.test(town[3]) };
@@ -212,8 +212,10 @@ function viewCommand(text) {
   }
   if (/^(close|exit|leave)( the| this)* (page|screen|window|tab)$|^(이|지금|현재)?\s*(페이지|화면|창)\s*(을|를|좀)?\s*(닫아|꺼|나가)/.test(t)) return { type: 'close' };
   if (/(5|오)\s*대호|great lakes/.test(t) && /보여|보자|열어|가|찾아|어디|show|open|go|where/.test(t)) return { type: 'view', view: 'globe', lakes: true };
-  const sky = !/지도|유튜브|네이버|구글|youtube|naver|google|뉴스|news/.test(t) && t.match(/^(?:지구본에서?\s*)?(.*?위성|스타링크|starlink|원웹|oneweb|카이퍼|gps|갈릴레오|베이더우|글로나스|톈궁|텐궁|천궁|(?:국제\s*|중국\s*)?우주\s*정거장|허블(?:\s*망원경)?|천리안\S*|아리랑\S*|무궁화\S*)\s*(?:들|만)?\s*(?:을|를|은|는|이|가|좀|도)?\s*(?:다|전부|모두|화면에|지금)?\s*(보여|보이게|켜|띄워|띠워|찾아|어디|표시|꺼|끄|숨겨|안\s*보이게|지워|없애)/);
-  if (sky) return { type: 'sat', name: sky[1].trim(), on: !/꺼|끄|숨겨|안|지워|없애/.test(sky[2]) };
+  t = t.replace(/인공\s*위성/g, '위성').replace(/스타\s*링크/g, '스타링크').replace(/우주\s*정거장/g, '우주정거장');
+  if (/^(?:위성\s*)?(?:그만\s*따라가|따라가(?:기|는\s*거)\s*(?:좀\s*)?(?:멈춰|그만|꺼|중지|취소))/.test(t)) return { type: 'sat', name: '', on: false };
+  const sky = !/지도|유튜브|네이버|구글|youtube|naver|google|뉴스|news/.test(t) && t.match(/^(?:지구본에서?\s*)?(.*?위성|스타링크|starlink|원웹|oneweb|카이퍼|gps|갈릴레오|베이더우|글로나스|톈궁|텐궁|천궁|(?:국제\s*|중국\s*)?우주\s*정거장|허블(?:\s*망원경)?|천리안\S*|아리랑\S*|무궁화\S*)\s*(?:들|만)?\s*(?:을|를|은|는|이|가|좀|도)?\s*(?:(?:다시|다|전부|모두|화면에서?|지금|좀)\s*)*(보여|보이게|켜|띄워|띠워|찾아|어디|표시|따라가|틀어|꺼|끄|숨겨|안\s*보이게|지워|없애|치워|닫아|가려|그만)/);
+  if (sky) return { type: 'sat', name: sky[1].trim(), on: !/꺼|끄|숨겨|안|지워|없애|치워|닫아|가려|그만/.test(sky[2]) };
   const paper = !/유튜브|네이버|구글|youtube|naver|google/.test(t) && (t.match(/^(.*?)\s*(?:뉴스|헤드라인)\s*(?:를|은|는|가|좀)?\s*(?:(?:뭐|뭔|무슨|어때|알려|읽어|들려|보여|있|틀어|켜|요약|정리|말해|브리핑).*)?$/) || t.match(/^(?:what(?:'s| is|s) |tell me |read |give me |open |any )?(?:me )?(?:the )?(.*?)\s*news(?: today)?$/));
   if (paper && !/번째?$|^그|첫/.test(paper[1].trim())) return { type: 'news', topic: topicOf(paper[1]) };
   // "아니 컨트롤 룸으로 가 메인으로 가 메인 홈페이지로가": nothing in it but the main screen
@@ -269,6 +271,36 @@ function splitNote(line) {
   const m = line.match(/^(\S+) (\d\d:\d\d) ([^:]{1,10}): ([\s\S]*?)(?: \/ 도로시: ([\s\S]*))?$/);
   return m ? { line, day: m[1], time: m[2], who: m[3], text: m[4], reply: m[5] || '' } : { line, day: line.slice(0, 10), time: '', who: '기록', text: line, reply: '' };
 }
+// "와이프 사주 봐 줘", "오늘 운세 어때", "1990년 3월 2일 아침 7시 남자 사주 봐 줘"
+function sajuCommand(text) {
+  const t = text.replace(/[\s.,!?]+$/, ''); if (/페이지|화면|뉴스|유튜브|네이버|구글|메모|할\s*일|버튼|눌러|이란|(?:이|가)?\s*뭐야|무슨\s*뜻/.test(t) || /사주(?:세요|시|셨|면|고|려|기로|겠|니)/.test(t)) return null;
+  const m = t.match(/^(.*?)\s*(?:의\s*)?(?:(오늘|내일)(?:의|은)?\s*)?(사주\s*팔자|사주|팔자|운세|만세력)(?:\s*(?:를|는|은|가|이|좀|풀이|도|한\s*번))*\s*(?:좀\s*)?(.*)$/); if (!m || !/^(?:봐|보여|보자|보고|알려|어때|어떠|어떤|풀어|풀이|해|말해|읽어|계산|궁금|뽑아|좋|나빠|$)/.test(m[4])) return null;
+  const b = birthIn(m[1]), who = m[1].replace(/(?:도로시야?|오늘|내일|의|좀|지금)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  return { type: 'saju', who: b ? '' : who.replace(/^(?:내|나|나의|제|저)$/, ''), birth: b, day: m[2] === '내일' ? 1 : m[2] || m[3] === '운세' ? 0 : null };
+}
+// a birthday inside a sentence: 1990년 3월 2일, 1990-03-02, with the time and the sex when they are said
+function birthIn(s) {
+  const d = s.match(/((?:19|20)\d\d)\s*(?:년|[-.\/])\s*(\d{1,2})\s*(?:월|[-.\/])\s*(\d{1,2})\s*일?/); if (!d || +d[2] < 1 || d[2] > 12 || d[3] < 1 || d[3] > 31) return null;
+  const at = clockIn(' ' + s.slice(d.index + d[0].length).slice(0, 25) + ' ').time;
+  return { date: d[1] + '-' + d[2].padStart(2, '0') + '-' + d[3].padStart(2, '0'), time: at, sex: /여자|여성|딸/.test(s) ? 'female' : /남자|남성|아들/.test(s) ? 'male' : '', lunar: /음력/.test(s) };
+}
+// whose birthday a note gives: the words before each date, since the last one, name the person
+function birthOf(who, notes) {
+  const mine = !who || /^마스터/.test(who), names = mine ? ['마스터', '내 생일', '나는', '제 생일'] : [who.replace(/^(?:내|우리|제)\s+/, ''), ...ALIKE.filter(g => g.some(w => who.includes(w))).flat()].filter(w => w.length > 1 && !/생일|태어난|생년/.test(w));
+  for (const n of [...notes].reverse()) { let from = 0; const text = n.slice(17); for (const d of text.matchAll(/(?:19|20)\d\d\s*(?:년|[-.\/])\s*\d{1,2}\s*(?:월|[-.\/])\s*\d{1,2}\s*일?/g)) { const before = text.slice(from, d.index), last = Math.max(...names.map(w => before.lastIndexOf(w))), other = Math.max(...['와이프', '아내', '남편', '엄마', '어머니', '아빠', '아버지', '동생', '아들', '딸', '친구', '마스터', '아이'].filter(w => !names.some(x => x.includes(w) || w.includes(x))).map(w => before.lastIndexOf(w))); if (last >= 0 && last > other) return { ...birthIn(text.slice(d.index, d.index + 45).split(/[.]\s|이고|이야/)[0]), sex: /와이프|아내|부인|엄마|어머니|여동생|누나|언니|딸/.test(who) ? 'female' : /남편|아빠|아버지|남동생|형|오빠|아들/.test(who) ? 'male' : '' }; from = d.index + d[0].length; } }
+  return null;
+}
+// what the user wants from a named control: on, off, press, a text to fill in, or a value to set
+function controlWish(text) {
+  const t = text.replace(/[\s.,!?]+$/, '').replace(/^(?:(?:도로시야?|응|그래|아니|그리고|그럼|이제|저기)[\s,]+)+/, ''), give = '\\s*(?:줘요?|주세요|줄래요?|달라고|봐|놔|둬|라)?', after = '\\s*(?:버튼|단추|스위치|메뉴|탭|기능|칸|체크)?\\s*(?:을|를|은|는|으로|로)?\\s*(?:(?:좀|다시|한\\s*번(?:\\s*더)?|지금)\\s*)*';
+  const fill = t.match(new RegExp('^(.+?)(?:\\s*칸)?에(?:다가?)?\\s+(.+?)\\s*(?:이?라고\\s*)?(?:입력\\s*해|적어|써|쳐|검색\\s*해)' + give + '$')); if (fill) return { name: fill[1], act: 'fill', value: fill[2] };
+  const set = t.match(new RegExp('^(.+?)\\s*(?:을|를|은|는)?\\s*(\\d{1,3})\\s*(?:%|퍼센트|프로)?\\s*(?:으로|로|까지)?\\s*(?:해|바꿔|맞춰|낮춰|올려|줄여|높여|조절해|설정해)' + give + '$')); if (set) return { name: set[1], act: 'set', value: +set[2] };
+  const more = t.match(new RegExp('^(.+?)\\s*(?:을|를|은|는)?\\s*(?:(?:좀|조금|더)\\s*)*(올려|높여|키워|진하게|세게|낮춰|내려|줄여|연하게|투명하게|약하게)\\s*(?:해)?' + give + '$')); if (more) return { name: more[1], act: /올려|높여|키워|진하|세게/.test(more[2]) ? 'up' : 'down' };
+  const color = t.match(new RegExp('^(.+?)\\s*(?:색깔?|컬러)?\\s*(?:을|를|은|는)?\\s*(빨간|빨강|주황|노란|노랑|초록|녹|파란|파랑|하늘|남|보라|분홍|핑크|흰|하얀|회)색?\\s*(?:으로|로)\\s*(?:해|바꿔|변경해)' + give + '$')); if (color) return { name: color[1], act: 'color', value: color[2] };
+  const turn = t.match(new RegExp('^(.+?)' + after + '(켜|틀어|돌려|시작\\s*해|체크\\s*해|꺼|끄|멈춰|정지\\s*해|숨겨|없애|해제\\s*해|중지\\s*해|그만)' + give + '$')); if (turn) return { name: turn[1], act: /켜|틀어|돌려|시작|^체크/.test(turn[2]) ? 'on' : 'off' };
+  const push = t.match(new RegExp('^(.+?)' + after + '(?:눌러|클릭\\s*해|선택\\s*해|골라|열어|펼쳐|펴|접어|보여|실행\\s*해|바꿔|가|해)' + give + '$')); return { name: push ? push[1] : t, act: 'press' };
+}
+const plainName = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 // what goes into the topic notes: things told, learned and written down, never commands
 function worthKeeping(notes) {
   const gone = new Set(memories(notes).map(m => m.line));
@@ -322,7 +354,7 @@ function findAnswer({ waiting, answers }) {
 // What the model may do itself: it answers with one ACTION line, and only the lines below are carried out.
 const ACTIONS = `You choose what a voice assistant app does with what its user just said. You never talk to the user. Output exactly one line: the ACTION line that fits, in whatever words or spelling it was said (speech recognition makes mistakes), or CHAT. Keep topics, places and texts in the user's own language.
 ACTION news <topic, or nothing for top headlines>
-ACTION view <brain|system|local|daily|globe|stock|main> (stock = share prices and market news, brain = saved notes as a graph, system = computer load, local = neighbourhood, daily = schedule and memo, globe = 3D earth and satellites, also called 글로벌 or global page, main = home)
+ACTION view <brain|system|local|daily|globe|stock|saju|main> (stock = share prices and market news, saju = Korean four pillars fortune, brain = saved notes as a graph, system = computer load, local = neighbourhood, daily = schedule and memo, globe = 3D earth and satellites, also called 글로벌 or global page, main = home)
 ACTION map <place, or nothing> (also "go to <place>", "take me to <place>": showing a place, not directions)
 ACTION agenda (the user's own schedule, calendar or appointments; never buses or trains)
 ACTION brain (only when asked what the assistant remembers or learned about the user; when the user tells something about themselves it is CHAT)
@@ -346,6 +378,7 @@ ACTION google <search words> (look it up on the web: reviews, the best or most f
 ACTION muse (reading or checking mail or letters, or research that needs live information or several steps)
 ACTION tell <number, or nothing for all> (the content behind the headlines or search results just given, not their titles)
 ACTION guide <what to make or do> (a recipe, or steps for making, fixing or doing something)
+ACTION press <a name from the list of controls, copied exactly> <on, off or nothing> (the user wants that button or switch on the screen, in whatever words; only when no other line fits)
 ACTION look (only when told that the camera is on: anything about what the user holds up, wears, points at or shows)
 ACTION unclear (the words make no sense even allowing for misheard sounds, or a page, thing or wish is named that you cannot place: never guess an action then. Not for ordinary questions, feelings or small talk)
 CHAT (a question to answer, small talk, thanks, more about something just said, or anything not listed, such as opening other programs, buying or calling)
@@ -383,6 +416,7 @@ function actionOf(reply) {
   if (what === 'route') { const [from, to] = text.split(/\s*(?:->|→|-)\s*/); return from && to ? { type: 'route', from, to } : null; }
   if (what === 'near') { const [kind, ...where] = text.split(/\s+/); return Object.hasOwn(SPOTS, kind) ? { type: 'spots', kind, place: where.join(' '), text } : null; }
   if (what === 'stock') return /^[A-Z0-9_]+(?::[A-Z0-9_.!]+)?$/i.test(text) && !/^(?:KRX|KOSPI|KOSDAQ)|^\d+$/i.test(text) ? { type: 'stock', symbol: text.toUpperCase() } : /[가-힣]/.test(text) && !/^(?:주식|증시|주가|증권)|페이지|화면/.test(text) ? { type: 'stock', korean: text } : { type: 'view', view: 'stock' };
+  if (what === 'press') { const m = text.match(/^(.+?)(?:\s+(on|off))?$/i); return m ? { type: 'control', name: m[1], act: (m[2] || 'press').toLowerCase() } : null; }
   if (what === 'todo') return text ? { type: 'todo', text } : null;
   if (what === 'sat') return text ? { type: 'sat', name: text, on: true } : null;
   return { news: { type: 'news', topic: topicOf(text) }, map: { type: 'map', open: true, place: text }, closemap: { type: 'map', open: false }, weather: { type: 'weather', place: text }, tomorrow: { type: 'weather', place: text, tomorrow: true },
@@ -671,7 +705,7 @@ async function briefing() {
   return `Here is your briefing. ${sky} You have ${n ? plural(n, 'task') : 'no tasks'} left and ${ahead ? plural(ahead, 'event') : 'no events'} ahead today.`;
 }
 // what is on the screen now, so answers fit the user's real lists
-const onScreen = () => '\n\nTasks left: ' + (pending().slice(0, 20).map(t => t.text).join('; ') || 'none') + '. Events today: ' + (todaysEvents().map(e => e.time + ' ' + e.title).join('; ') || 'none') + '. Timers running: ' + timers.length + '.\nYou see only these lists. Never invent tasks, events, news, mail or readings, and never say you did, added, opened or started something: in this answer you can only talk.';
+const onScreen = () => '\n\nTasks left: ' + (pending().slice(0, 20).map(t => t.text).join('; ') || 'none') + '. Events today: ' + (todaysEvents().map(e => e.time + ' ' + e.title).join('; ') || 'none') + '. Timers running: ' + timers.length + '.\nYou see only these lists. You have no way to call, message or speak to anyone but the user: when asked to tell someone something, say that you cannot, and never say that you told or will tell them. Never invent tasks, events, news, mail or readings, and never say you did, added, opened or started something: in this answer you can only talk.';
 async function runRoutine(r) {
   if (mode === 'busy') return;
   if (r.does === 'say') return alarm(r.value);
@@ -776,6 +810,48 @@ function openBrain(tidied) {
   choose(chosen);
   if (tidied !== true && !hit) tidyTopics();
 }
+// ---- every button, switch, box and slider by voice. Other words people use for one:
+const CALLED = [['[data-globe=grid]', '그리드 격자 격자선 눈금 눈금선'], ['[data-globe=orbits]', '오빗 오빗츠 오르빗 궤도 궤도선 위성궤도'], ['[data-globe=spin]', '스핀 회전 자동회전 지구본회전 지구회전'], ['#golakes', '오대호'], ['[data-cities]', '도시편집 도시목록편집 편집'], ['.newroutine', '루틴만들기'], ['#cleardone', '완료정리 완료한일정리 끝난일정리'],
+  ['#refresh', '날씨새로고침 새로고침'], ['#newnote', '새노트 노트추가 새노트만들기'], ['#playbrief', '브리핑읽기 읽어주기'], ['#rest', '대기 대기모드 아이들 휴식'], ['#talk', '바로말하기 리스닝 듣기'], ['#bigmap', '크게보기 큰지도'], ['#maponly', '지도만보기 지도만'], ['#mapfold', '시간표 시간표접기 시간표펴기'], ['#mapadd', '내도시에서빼기 내도시에추가'],
+  ['.state details>summary, .talkbar details>summary, #coloroptions', '색상 색깔 투명도 색상투명도'], ['#colorreset', '처음색 처음색으로 색초기화'], ['#cardsolid', '카드진하기 카드투명도 카드불투명도 카드'], ['#brainsolid', '진하기 불투명도 투명도 브레인진하기 브레인불투명도 브레인투명도 구체투명도 구체불투명도'], ['#colorlisten', '들을때 듣는색 들을때색'], ['#colorspeak', '말할때 말하는색 말할때색'],
+  ['[data-pane=panenotes]', '기록탭 기록'], ['[data-pane=panememo]', '메모탭'], ['[data-pane=paneabout]', '알아둘것'], ['#showlearned', '배운것 배운것보기'], ['#scratchsave', '기록에저장 빠른메모저장'], ['#globefind', '도시찾기 도시검색'], ['#satfind', '위성검색 위성찾기'], ['#brainfind', '기록검색 노트검색'], ['#findnote', '기록에서찾기 기록검색'], ['#place', '지도검색 지도에서찾기'], ['#areaname', '다른지역 지역검색'], ['#stockname', '종목이름 종목 종목검색'], ['#rname', '이름 루틴이름'], ['#rtime', '시각 시간 루틴시간'], ['#eventday', '일정날짜 날짜'], ['#eventtime', '일정시각 일정시간'], ['#eventtitle', '일정내용'], ['#notetext', '내용 노트내용']];
+const PAINT = { 빨간: '#ef4444', 빨강: '#ef4444', 주황: '#fb923c', 노란: '#facc15', 노랑: '#facc15', 초록: '#34d399', 녹: '#34d399', 파란: '#3b82f6', 파랑: '#3b82f6', 하늘: '#38bdf8', 남: '#4338ca', 보라: '#a855f7', 분홍: '#f472b6', 핑크: '#f472b6', 흰: '#f8fafc', 하얀: '#f8fafc', 회: '#9ca3af' };
+const isSwitch = el => el.matches('input[type=checkbox],[role=switch],[data-globe]'), isOn = el => el.type === 'checkbox' ? el.checked : (el.getAttribute('aria-checked') || el.getAttribute('aria-pressed')) === 'true';
+function namesOf(el) {
+  const label = el.getAttribute('aria-label') || '', row = el.type === 'checkbox' ? el.closest('li')?.querySelector('span')?.textContent || el.labels?.[0]?.textContent : '', own = el.matches('input,select,textarea') ? el.placeholder || el.labels?.[0]?.firstChild?.textContent || '' : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('');
+  const names = [label, label.replace(/\s(?:켜기|지금 실행)$/, ''), row || '', own, own.replace(/^[^\p{L}\p{N}]+/u, ''), el.title ? own + el.title : '', el.classList.contains('follow') ? el.closest('li')?.querySelector('span')?.textContent + ' 따라가기' : ''].map(plainName);
+  for (const [where, words] of CALLED) if (el.matches(where)) names.push(...words.split(' '));
+  return names.filter(Boolean);
+}
+const CONTROLS = 'button,a[href],summary,input,select,textarea';
+const inDialog = () => [...document.querySelectorAll('dialog[open]')].at(-1);
+// early: switches, sliders and dialogs, before other rules take the words. Later: any other control, when no rule knew the sentence
+function controlCommand(text, late) {
+  const wish = controlWish(text), want = plainName(wish.name), box = inDialog(); if (!want) return null;
+  const all = [...(box || document).querySelectorAll(CONTROLS)].filter(el => !['start', 'typed'].includes(el.id) && !el.disabled && (el.checkVisibility() || el.closest('[data-screen]') && !el.closest('dialog') || el.closest('details')));
+  const kind = el => ({ on: isSwitch(el), off: isSwitch(el), fill: el.matches('input:not([type=checkbox],[type=range],[type=color]),textarea'), set: el.type === 'range', up: el.type === 'range', down: el.type === 'range', color: el.type === 'color', press: !el.matches('input:not([type=checkbox]),select,textarea') })[wish.act];
+  const list = wish.act === 'press' && all.filter(el => el.matches('select')).map(el => [el, [...el.options].find(o => plainName(o.textContent) === want)]).find(([el, o]) => o && el.checkVisibility()); if (list && (box || late)) return { type: 'control', name: wish.name, act: 'choose', value: list[1].value, el: list[0] };
+  const fits = all.filter(el => (kind(el) || late && (wish.act === 'on' || wish.act === 'off') && el.matches('button,a[href],summary')) && namesOf(el).includes(want)).sort((a, b) => b.checkVisibility() - a.checkVisibility() || isSwitch(b) - isSwitch(a));
+  const el = fits[0]; if (!el) return null;
+  if (!box && !late && (wish.act === 'press' || wish.act === 'fill' && !/검색|찾기|지역|종목/.test(want))) return null;
+  if (late && el.closest('#gcities,#lcities,#viewnav')) return null; // cities and pages have their own rules
+  return { type: 'control', name: wish.name, act: wish.act, value: wish.value, el };
+}
+async function useControl({ el, act, value, name }) {
+  const screen = el.closest('[data-screen]')?.dataset.screen; if (screen && view !== screen) showView(screen); else if (!screen && !el.checkVisibility() && !el.closest('details') && view) showView('');
+  if (el.id === 'full') return 'Your browser only allows full screen from a real click, or the F eleven key.';
+  const fold = el.closest('details'); if (fold && !el.matches('summary') && !el.checkVisibility()) fold.open = true;
+  const tell = () => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  if (act === 'fill') { el.value = value; if (el.value !== value) return 'That does not fit into this box.'; tell(); if (el.form && !el.closest('dialog')) el.form.requestSubmit(); return 'I filled it in.'; }
+  if (act === 'set' || act === 'up' || act === 'down') { const low = +el.min || 0, high = +el.max || 100; el.value = Math.max(low, Math.min(high, act === 'set' ? value : +el.value + (act === 'up' ? 20 : -20))); tell(); return 'It is at ' + el.value + ' percent.'; }
+  if (act === 'choose') { el.value = value; tell(); return 'I chose it.'; }
+  if (act === 'color') { el.value = PAINT[value]; tell(); return 'I changed the color.'; }
+  if (isSwitch(el) && (act === 'on' || act === 'off')) { if (isOn(el) === (act === 'on')) return 'It is already ' + act + '.'; el.click(); return 'It is ' + act + ' now.'; }
+  if (el.matches('a[target=_blank]')) { const tab = window.open(el.href); if (tab) tab.opener = null; return tab ? 'I opened it in a new window.' : 'Chrome blocked the new window. Please allow pop-ups for this page.'; }
+  el.click(); return 'Done.';
+}
+// the names the model may choose from; erasing is never guessed
+const controlNames = () => [...new Set([...(inDialog() || document).querySelectorAll('button,summary,input[type=checkbox],a[href]')].filter(el => el.checkVisibility() && !el.matches('.erase,.leaf,#start') && !/삭제|지우|빼기|OpenStreetMap|Leaflet/.test((el.getAttribute('aria-label') || '') + el.textContent)).map(el => (el.getAttribute('aria-label') || (el.type === 'checkbox' ? el.closest('li')?.querySelector('span')?.textContent : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('')) || '').trim()).filter(n => n && n.length < 30))].slice(0, 80);
 // taken out of the day's file itself, not only out of sight
 async function erase(list) {
   try {
@@ -792,7 +868,6 @@ function eraser(list, label) {
   b.onclick = () => { if (sure) { clearTimeout(sure); b.disabled = true; return void erase(list); } b.textContent = '지울까요?'; b.classList.add('sure'); sure = setTimeout(() => { sure = 0; b.textContent = label || '✕'; b.classList.remove('sure'); }, 4000); };
   return b;
 }
-const colorOf = n => n.topic ? '#fbbf24' : n.who === '나' ? '#38bdf8' : /기억|배움|실수/.test(n.who) ? '#34d399' : '#a855f7';
 function choose(n) {
   chosen = n; $('notebox').replaceChildren(); if (!n) return;
   const near = links.flatMap(([a, b]) => brain[a] === n ? [brain[b]] : brain[b] === n ? [brain[a]] : []);
@@ -808,17 +883,32 @@ $('notecancel').onclick = () => $('notedialog').close();
 $('noteform').onsubmit = async e => { e.preventDefault(); if (await keep($('noteremember').checked ? '기억' : '메모', $('notetext'), $('notesaid'))) { $('notetext').value = ''; $('notedialog').close(); chosen = null; brainQuery = $('brainfind').value = ''; openBrain(); } };
 const turned = ([x, y, z], yaw, tilt) => { const a = x * Math.cos(yaw) - z * Math.sin(yaw), d = x * Math.sin(yaw) + z * Math.cos(yaw); return [a, y * Math.cos(tilt) + d * Math.sin(tilt), d * Math.cos(tilt) - y * Math.sin(tilt)]; };
 function sharp(canvas) { const k = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== Math.round(w * k) || canvas.height !== Math.round(h * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); } const g = canvas.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+let brainSolid = load('brainsolid', 70);
+$('brainsolid').value = brainSolid; $('brainsolid').oninput = () => { brainSolid = +$('brainsolid').value; save('brainsolid', brainSolid); };
+// grey glass: a faint wire globe, the topics as lit balls, their notes as small points; only what is chosen turns white
 function drawBrain() {
-  const [g, w, h] = sharp($('brainball')), R = Math.min(w, h) * 0.4, at = brain.map(n => { const p = turned(n.at, by, bx), k = 1 / (1 - p[2] * 0.25); return n.on = [w / 2 + p[0] * R * k, h / 2 + p[1] * R * k, p[2]]; }), here = brain.indexOf(chosen);
-  g.strokeStyle = '#38bdf81f'; g.beginPath(); g.arc(w / 2, h / 2, R * 1.04, 0, 7); g.stroke();
-  for (const [a, b] of links) { const mine = a === here || b === here; g.strokeStyle = mine ? '#38bdf8' : '#8b9bb438'; g.lineWidth = mine ? 1.6 : 0.8; g.beginPath(); g.moveTo(at[a][0], at[a][1]); g.lineTo(at[b][0], at[b][1]); g.stroke(); }
-  g.font = '12px "Noto Sans KR",sans-serif'; g.textAlign = 'center';
-  brain.forEach((n, i) => {
-    const [x, y, z] = at[i], mine = i === here;
-    g.globalAlpha = mine ? 1 : 0.35 + 0.6 * (z + 1) / 2; g.fillStyle = colorOf(n); g.beginPath(); g.arc(x, y, (n.topic ? 7 : 0) + (mine ? 8 : 3 + 2 * (z + 1) / 2), 0, 7); g.fill();
-    if (mine || n.topic || z > 0.55 && brain.length <= 40) { g.fillStyle = n.topic ? '#fde68a' : '#edf2f7'; g.fillText(n.text.length > 16 ? n.text.slice(0, 16) + '…' : n.text, x, y + (n.topic ? 28 : 20)); }
-  });
-  g.globalAlpha = 1;
+  const [g, w, h] = sharp($('brainball')), R = Math.min(w, h) * 0.38, solid = brainSolid / 100, place = v => { const p = turned(v, by, bx), k = 1 / (1 - p[2] * 0.25); return [w / 2 + p[0] * R * k, h / 2 + p[1] * R * k, p[2]]; };
+  const at = brain.map(n => n.on = place(n.at)), here = brain.indexOf(chosen), grey = (v, a) => 'rgba(' + v + ',' + v + ',' + (v + 6) + ',' + a + ')';
+  const glow = g.createRadialGradient(w / 2 - R * 0.35, h / 2 - R * 0.4, R * 0.1, w / 2, h / 2, R * 1.15); glow.addColorStop(0, grey(215, 0.13 * solid)); glow.addColorStop(0.6, grey(120, 0.05 * solid)); glow.addColorStop(1, grey(180, 0.1 * solid));
+  g.fillStyle = glow; g.beginPath(); g.arc(w / 2, h / 2, R * 1.05, 0, 7); g.fill(); g.strokeStyle = grey(220, 0.22 * solid); g.lineWidth = 1; g.stroke();
+  const line = f => { for (let i = 0; i < 48; i++) { const a = place(f(i / 48 * Math.PI * 2)), b = place(f((i + 1) / 48 * Math.PI * 2)); g.strokeStyle = grey(200, (0.03 + 0.09 * (a[2] + 1) / 2) * solid); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } };
+  g.lineWidth = 0.7; for (const y of [-0.6, 0, 0.6]) { const r = Math.sqrt(1 - y * y); line(a => [r * Math.cos(a), y, r * Math.sin(a)]); } for (const m of [0, 1, 2]) { const c = Math.cos(m * Math.PI / 3), s = Math.sin(m * Math.PI / 3); line(a => [Math.cos(a) * c, Math.sin(a), Math.cos(a) * s]); }
+  for (const [a, b] of links) { const mine = a === here || b === here, k = (at[a][2] + at[b][2] + 2) / 4; g.strokeStyle = mine ? grey(249, 0.85) : grey(190, (0.1 + 0.35 * k) * solid); g.lineWidth = mine ? 1.4 : 0.8; g.beginPath(); g.moveTo(at[a][0], at[a][1]); g.lineTo(at[b][0], at[b][1]); g.stroke(); }
+  g.textAlign = 'center';
+  for (const i of brain.map((n, i) => i).sort((a, b) => at[a][2] - at[b][2])) {
+    const n = brain[i], [x, y, z] = at[i], mine = i === here, near = (z + 1) / 2, a = mine ? 1 : (0.35 + 0.65 * near) * solid;
+    if (n.topic) {
+      const r = 13 + 2.5 * Math.min(6, n.topic.items.length) + 4 * near, ball = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.08, x, y, r);
+      ball.addColorStop(0, grey(249, 0.95 * a)); ball.addColorStop(0.35, grey(176, 0.6 * a)); ball.addColorStop(0.85, grey(70, 0.5 * a)); ball.addColorStop(1, grey(210, 0.55 * a));
+      g.fillStyle = ball; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = grey(235, 0.6 * a); g.lineWidth = 0.8; g.stroke();
+      if (mine) { g.strokeStyle = grey(249, 0.9); g.setLineDash([3, 5]); g.beginPath(); g.arc(x, y, r + 7, by * 2, by * 2 + 7); g.stroke(); g.setLineDash([]); }
+      g.font = (mine ? '600' : '500') + ' 13px "Noto Sans KR",sans-serif'; g.fillStyle = grey(mine ? 249 : 214, Math.max(0.45, a)); g.fillText(n.text, x, y + r + 19);
+    } else {
+      const r = (mine ? 5 : 2.4) + 1.6 * near; g.beginPath(); g.arc(x, y, r, 0, 7);
+      if (n.who === '메모') { g.strokeStyle = grey(226, a); g.lineWidth = 1.3; g.stroke(); } else { g.fillStyle = grey(206, a); g.fill(); }
+      if (mine) { g.font = '12px "Noto Sans KR",sans-serif'; g.fillStyle = grey(249, 1); g.fillText(n.text.length > 22 ? n.text.slice(0, 22) + '…' : n.text, x, y + 22); }
+    }
+  }
 }
 let pulled = false;
 function draggable(canvas, move, click) {
@@ -883,13 +973,15 @@ function showSats() {
   $('gsats').scrollTop = top;
 }
 $('satfind').oninput = showSats;
-function satCommand(name, on) {
-  showView('globe');
+async function satCommand(name, on) {
+  if (view !== 'globe') showView('globe');
+  for (let i = 0; i < 90 && !sats.length && !satError; i++) await new Promise(r => setTimeout(r, 200));
+  if (!name) { sat = null; pickSats(); return 'I stopped following it.'; }
   if (!sats.length) return 'The satellites are still loading. Please try again in a moment.';
   const low = name.toLowerCase(), found = findSats(sats, name), group = SATGROUPS.find(g => low.includes(g.name) || g.also.test(low) && !/중국|국제/.test(low));
   $('satfind').value = '';
-  if (!on && /^(모든\s*|전체\s*)?위성$/.test(low)) { picked.groups = []; picked.ids = []; pickSats(); return 'All satellites are hidden.'; }
-  if (/^(모든\s*|전체\s*)?위성$/.test(low)) { if (!shown.length) picked.groups = ['station', 'korea', 'starlink']; pickSats(); return 'Here are the satellites.'; }
+  if (!on && /^(모든\s*|전체\s*)?위성$/.test(low)) { if (shown.length) save('satswas', { groups: picked.groups, ids: picked.ids }); picked.groups = []; picked.ids = []; pickSats(); return 'All satellites are hidden.'; }
+  if (/^(모든\s*|전체\s*)?위성$/.test(low)) { if (!shown.length) Object.assign(picked, load('satswas', { groups: ['station', 'korea', 'starlink'], ids: [] })); pickSats(); return 'Here are the satellites.'; }
   if (group) { picked.groups = ticked(picked.groups, group.id, on); if (!on) picked.ids = picked.ids.filter(id => sats.find(s => s.id === id)?.group !== group); }
   else if (found.length) { for (const s of found.slice(0, 40)) picked.ids = ticked(picked.ids, s.id, on); }
   else return 'I could not find that satellite.';
@@ -1410,3 +1502,57 @@ $('linkform').onsubmit = async e => {
   catch (err) { $('linksaid').textContent = / 400$/.test(err.message) ? '캘린더의 비공개 주소가 아니에요. .ics로 끝나는 주소인지 봐 주세요.' : '이 주소로 캘린더를 읽지 못했어요. “비공개 주소”를 다시 복사해 주세요.'; }
 };
 $('linkoff').onclick = async () => { try { await helperPost('/calendar', { url: '' }); $('linksaid').textContent = '연결을 끊었어요.'; } catch { $('linksaid').textContent = '연결을 끊지 못했어요.'; } };
+
+// ---- saju: the four pillars are worked out on this computer; only the pillars, never the birthday or a name, go to the AI that explains them
+let sajuPeople = load('sajupeople', []), sajuNow = null, sajuWith = null, sajuTurn = 0;
+const ELEMENTS = { 목: '木 나무', 화: '火 불', 토: '土 흙', 금: '金 쇠', 수: '水 물' };
+function pillarsOf(p) {
+  const [year, month, day] = p.date.split('-').map(Number), [hour, minute] = (p.time || '12:00').split(':').map(Number);
+  return saju.calculateFourPillars({ year, month, day, hour, minute, isLunar: !!p.lunar, isLeapMonth: !!p.lunar && !!p.leap, ...(p.sun !== false && p.time ? { trueSolarTime: { longitude: 126.978 } } : {}), ...(p.sex ? { gender: p.sex } : {}) });
+}
+const sajuParts = p => ['hour', 'day', 'month', 'year'].filter(k => k !== 'hour' || p.time);
+function showPeople() {
+  $('sjpeople').replaceChildren(...(sajuPeople.length ? sajuPeople.map(p => make('li', { className: 'leafrow' }, make('button', { className: 'leaf', textContent: p.name, ariaLabel: p.name, onclick: () => showSaju(p) }), make('button', { type: 'button', className: 'erase', textContent: '✕', ariaLabel: p.name + ' 사주 지우기', onclick: () => { sajuPeople = sajuPeople.filter(o => o !== p); save('sajupeople', sajuPeople); showPeople(); } }))) : [make('li', { className: 'soft', textContent: '아직 없어요. 왼쪽 위에 적거나 “와이프 사주 봐 줘”라고 말해 보세요.' })]));
+}
+function showSaju(p) {
+  let r; try { r = pillarsOf(p); } catch { $('sjsaid').textContent = '이 날짜는 계산할 수 없어요. 날짜와 음력 표시를 확인해 주세요.'; return false; }
+  sajuNow = r; sajuWith = p; sajuTurn++; $('sjsaid').textContent = '';
+  $('sjname').value = p.name; $('sjdate').value = p.date; $('sjtime').value = p.time || ''; $('sjsex').value = p.sex || ''; $('sjlunar').checked = !!p.lunar; $('sjleap').checked = !!p.leap; $('sjsun').checked = p.sun !== false;
+  sajuPeople = [p, ...sajuPeople.filter(o => o.name !== p.name)].slice(0, 30); save('sajupeople', sajuPeople); showPeople();
+  $('sjtitle').textContent = p.name + '의 사주팔자'; $('sjwhen').textContent = (p.lunar ? '음력 ' : '') + p.date.replaceAll('-', '.') + (p.time ? ' ' + p.time : ' · 시각 모름');
+  const names = { year: '년주', month: '월주', day: '일주', hour: '시주' };
+  $('sjpillars').replaceChildren(...['hour', 'day', 'month', 'year'].map(k => { const known = sajuParts(p).includes(k), hanja = known ? r[k + 'Hanja'] : '??'; return make('div', { className: 'pillar' + (k === 'day' ? ' me' : '') }, make('small', { textContent: names[k] }), make('small', { className: 'god', textContent: known ? r.tenGods[k].stem : '' }), make('b', { textContent: hanja[0] }), make('b', { textContent: hanja[1] }), make('small', { textContent: known ? r[k + 'String'] : '모름' }), make('small', { className: 'god', textContent: known ? r.tenGods[k].branch : '' })); }));
+  const all = sajuParts(p).flatMap(k => [r[k + 'Element'].stem, r[k + 'Element'].branch]);
+  $('sjfive').replaceChildren(...Object.entries(ELEMENTS).map(([e, name]) => { const n = all.filter(x => x === e).length, bar = make('i'); bar.style.width = n / all.length * 100 + '%'; return make('div', { className: 'five' }, make('span', { textContent: name }), make('div', {}, bar), make('small', { textContent: n })); }));
+  const luck = r.luckPillars?.pillars || [], age = new Date().getFullYear() - +p.date.slice(0, 4), now = luck.findLast(l => l.age <= age);
+  $('sjluckname').textContent = luck.length ? '대운 (10년마다 바뀌는 운)' : '대운은 성별을 고르면 나와요';
+  $('sjluck').replaceChildren(...luck.map(l => make('div', { className: l === now ? 'now' : '' }, make('small', { textContent: l.age + '세' }), make('b', { textContent: l.korean }))));
+  $('sjtext').replaceChildren(make('p', { className: 'soft', textContent: '위의 “사주 풀이”나 “오늘 운세”를 누르면 설명해 드려요.' }));
+  return true;
+}
+// day: null for the whole chart, 0 for today, 1 for tomorrow. Shows Korean, returns English to say
+async function readSaju(day) {
+  const p = sajuWith, r = sajuNow, turn = ++sajuTurn; if (!r) return 'Please tell me the date of birth first.';
+  $('sjtext').replaceChildren(make('p', { className: 'soft', textContent: '풀이하는 중이에요…' }));
+  const names = { year: 'year', month: 'month', day: 'day', hour: 'hour' }, chart = sajuParts(p).map(k => names[k] + ' ' + r[k + 'Hanja'] + ' (' + r[k + 'String'] + '; ' + r[k + 'Element'].stem + ', ' + r[k + 'Element'].branch + '; ' + r.tenGods[k].stem + ', ' + r.tenGods[k].branch + ')').join('\n');
+  const luck = r.luckPillars?.pillars.findLast(l => l.age <= new Date().getFullYear() - +p.date.slice(0, 4)); let extra = luck ? '\nPresent ten-year luck: ' + luck.korean : '';
+  if (day !== null) { const d = new Date(); d.setDate(d.getDate() + day); const t = saju.calculateFourPillars({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: 12, minute: 0 }); extra += '\nThe day asked about: day ' + t.dayHanja + ' (' + t.dayString + '), month ' + t.monthHanja + ', year ' + t.yearHanja + '; its stem is ' + saju.getTenGod(r.day.heavenlyStem, t.day.heavenlyStem) + ' to the person'; }
+  const said = await chat([{ role: 'system', content: 'You explain Korean saju (four pillars) as a warm, thoughtful tradition, for enjoyment. The chart was already worked out: use exactly these pillars and never change or add any. The day stem is the person. Speak of tendencies, never of certain events; nothing about illness, death, accidents, lottery, investments or whom to marry or leave. Be concrete and kind, name the good and the thing to mind.\nFirst write the Korean text in plain polite Korean (해요체) that someone who knows nothing of saju understands: ' + (day === null ? 'four short paragraphs, each beginning with its title and a colon: 타고난 성격, 일과 재능, 사람 관계, 지금의 흐름.' : 'three short paragraphs, each beginning with its title and a colon: ' + (day ? '내일' : '오늘') + '의 분위기, 잘 맞는 일, 조심할 점.') + '\nThen a line with only ENGLISH, and below it a summary to be read aloud to the user, three or four short spoken English sentences without symbols or Chinese characters, about ' + (p.self ? 'the user, called Master, in the second person.' : 'the person they asked about, called "this person".') }, { role: 'user', content: chart + (p.time ? '' : '\nThe hour of birth is not known.') + (p.sex ? '\nSex: ' + p.sex : '') + extra }], 0.5, 2048);
+  if (turn !== sajuTurn) return 'Done.';
+  const [ko, en] = said.split(/\n[*#\s-]*ENGLISH[*:\s]*\n?/i); if (!ko?.trim()) throw new Error('빈 답');
+  $('sjtext').replaceChildren(...ko.trim().split(/\n+/).map(l => { const m = l.replace(/[*#]/g, '').trim().match(/^(.{2,14}?)\s*:\s*(.*)$/); return m ? make('div', {}, make('h3', { textContent: m[1] }), make('p', { textContent: m[2] })) : make('p', { textContent: l.replace(/[*#]/g, '').trim() }); }));
+  return en && !/[가-힣]/.test(en) ? en.trim() : 'I wrote the reading on the screen, Master.';
+}
+async function sajuFor({ who, birth, day }) {
+  if (view !== 'saju') showView('saju');
+  const self = !who && !birth, name = self ? '나' : who || '손님', kept = sajuPeople.find(p => self ? p.self : p.name === name), found = birth || !kept && birthOf(who, notes);
+  if (!kept && !found) { $('sjname').value = name; $('sjsaid').textContent = '생년월일을 적고 “사주 보기”를 눌러 주세요.'; return 'I do not know ' + (self ? 'your' : 'that') + ' date of birth yet. Please fill it in here, or say it, for example: the saju of someone born on a certain day.'; }
+  if (!showSaju(birth || !kept ? { name, self, ...found } : kept)) return 'I cannot work with that date. Please check it.';
+  return readSaju(day);
+}
+onOpen.saju = () => { showPeople(); if (!sajuNow && sajuPeople[0]) showSaju(sajuPeople[0]); };
+$('sajuform').onsubmit = e => {
+  e.preventDefault(); const name = $('sjname').value.trim(); if (!name) return;
+  if (showSaju({ name, self: /^(?:나|내|마스터.*)$/.test(name), date: $('sjdate').value, time: $('sjtime').value, sex: $('sjsex').value, lunar: $('sjlunar').checked, leap: $('sjleap').checked, sun: $('sjsun').checked })) $('sjread').click();
+};
+for (const [id, day] of [['sjread', null], ['sjtoday', 0]]) $(id).onclick = () => readSaju(day).catch(err => { $('sjtext').replaceChildren(make('p', { textContent: '풀이를 받지 못했어요. 잠시 뒤 다시 눌러 주세요. (' + err.message + ')' })); });
