@@ -709,7 +709,7 @@ async function weather(place, tomorrow) {
   return `${w.name} is currently ${sky(c.weather_code)} at ${r(c.temperature_2m)} degrees.${clock} Today has ${day}`;
 }
 
-// the user's own music, start-sound.mp3 beside this page: it lies softly under the greeting and fades out over three seconds. Silent without the file
+// the user's own music, start-sound.mp3 beside this page: it lies softly under the greeting and fades out over five seconds. Silent without the file
 const openingFile = fetch('/start-sound.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
 async function openingMusic() {
   const file = await openingFile; if (!file) return null;
@@ -717,7 +717,7 @@ async function openingMusic() {
   // files differ in loudness, so each is brought to the same soft level
   const even = Math.min(4, 0.07 / (Math.sqrt(sum / d.length) || 1)), play = a.createBufferSource(), g = a.createGain(), to = (level, seconds) => { const now = a.currentTime, from = g.gain.value; g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(from, now); g.gain.linearRampToValueAtTime(level * even, now + seconds); };
   g.gain.value = 0; play.buffer = sound; play.connect(g).connect(a.destination); play.onended = () => a.close(); play.start(); to(1, 1);
-  return { under: () => to(0.5, 0.6), end: () => { if (a.state !== 'closed') { to(0, 3); play.stop(a.currentTime + 3.1); } } };
+  return { under: () => to(0.5, 0.6), end: () => { if (a.state !== 'closed') { to(0, 5); play.stop(a.currentTime + 5.1); } } };
 }
 $('start').onclick = async () => {
   const music = openingMusic().catch(() => null);
