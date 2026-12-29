@@ -70,6 +70,13 @@ function lookCommand(text, open) {
   if (this_ && !asks && /(?:이야|야|예요|이에요|입니다|거야|라고\s*(?:해|불러))$|기억해|외워|배워|학습해|\bthis is\b|\bremember\b/.test(t)) return { type: 'look', text, learn: true };
   return this_ || /보여(?!\s*(?:줘|주|줄래))|보이|들고\s*있|입고\s*있|(?:좀|한\s*번|잘|다시)\s*(?:봐|읽어)|^(?:봐|읽어)|내\s*(?:손|얼굴|옷|책상|방|머리|표정)|\b(?:look|see|holding|wearing|read it)\b/.test(t) ? { type: 'look', text } : null;
 }
+// what she remembers, told and not only shown: "기억한 내용 보여 줘", "나에 대해 뭐 알아", or "내용 알려 줘" on the brain screen
+function brainCommand(text, onBrain) {
+  const t = text.toLowerCase().replace(/[\s.,!?]+$/, '').replace(/^(?:도로시야?|아니)[\s,]+/, '');
+  if (/기사|뉴스|서류|파일|메일|레시피/.test(t)) return null;
+  const asks = /내용|뭐|무엇|무슨|읽어|말해|설명|요약|알려|얼마나/.test(t);
+  return asks && (/브레인|브래인|\bbrain\b/.test(t) || /(?:기억|배운|배웠)/.test(t) && /나에?\s*대해|내용|(?:뭐|뭘|무엇을?)\s*(?:기억|배)|기억하고\s*있/.test(t) || /(?:나|내)에?\s*(?:대해서?|에 대해)\s*(?:뭐|뭘|얼마나|무엇)/.test(t) || onBrain && /^(?:여기|거기|이|이거|그|그거)?\s*(?:에\s*)?(?:내용|뭐(?:가)?\s*있|읽어)/.test(t)) ? { type: 'brain' } : null;
+}
 // "내용 알려 줘", "두 번째 거 자세히": what is behind the titles just given. n is 0 when none was picked; topic when news was named
 function tellCommand(text, has) {
   const t = text.toLowerCase().replace(/[\s.,!?]+$/, '').replace(/^(?:(?:도로시야?|아니|응|그럼|그래서|그러면)[\s,]+)+/, '').replace(/제목만\s*\S+\s*말고\s*/, '');
@@ -214,7 +221,8 @@ function findAnswer({ waiting, answers }) {
 const ACTIONS = `You choose what a voice assistant app does with what its user just said. You never talk to the user. Output exactly one line: the ACTION line that fits, in whatever words or spelling it was said (speech recognition makes mistakes), or CHAT. Keep topics, places and texts in the user's own language.
 ACTION news <topic, or nothing for top headlines>
 ACTION view <brain|system|local|daily|globe|stock|main> (stock = share prices and market news, brain = saved notes as a graph, system = computer load, local = neighbourhood, daily = schedule and memo, globe = 3D earth and satellites, also called 글로벌 or global page, main = home)
-ACTION map <place, or nothing>
+ACTION map <place, or nothing> (also "go to <place>", "take me to <place>": showing a place, not directions)
+ACTION brain (only when asked what the assistant remembers or learned about the user; when the user tells something about themselves it is CHAT)
 ACTION closemap (only if the user mentions the map)
 ACTION sat <satellite or group to show on the globe, such as 스타링크, GPS, 우주정거장>
 ACTION weather <place>
@@ -262,6 +270,7 @@ function actionOf(reply) {
   const m = reply.match(/\bACTION:?[ \t]+([a-z]+)[ \t]*(.*)/); if (!m) return null;
   const what = m[1].toLowerCase(); let text = m[2].replace(/->/g, '→').replace(/[<>"`*]/g, '').replace(/^(nothing|none)$/i, '').trim().slice(0, 100);
   if (what === 'weather' || what === 'tomorrow') text = text.replace(/오늘|내일|지금|현재|여기|\b(today|tomorrow|now|here)\b/gi, '').trim(); // the place search knows a town called Todaya
+  if (what === 'brain') return { type: 'brain' };
   if (what !== 'stock' && Object.hasOwn(VIEWS, what)) return { type: 'view', view: what };
   if (what === 'view') { const v = text.toLowerCase().replace(/^main$/, ''); return Object.hasOwn(VIEWS, v) ? { type: 'view', view: v } : null; }
   if (what === 'timer') { const seconds = Math.round(parseFloat(text) * 60); return seconds > 0 && seconds <= 86400 ? { type: 'timer', seconds, label: '' } : null; }
@@ -1165,3 +1174,13 @@ async function look({ text, learn }) {
 $('eyeon').onclick = () => { if (sight) closeEye(); else openEye().then(failed => { if (failed) $('text').textContent = failed; }); };
 $('eyeclose').onclick = closeEye;
 movable($('eyebox'));
+
+// ---- what the brain holds, in words
+async function tellBrain() {
+  showView('brain');
+  const known = memories(notes); if (!known.length) return 'My brain holds ' + notes.length + ' notes of our talks, Master, but nothing yet that you asked me to remember. Tell me something and say, remember this.';
+  const newest = brain.findLast(n => n.line === known.at(-1).line); if (newest) choose(newest);
+  $('status').textContent = '기억 정리하는 중';
+  const said = await chat([{ role: 'system', content: PERSONA + ' Tell the user what you remember about them, from these notes only, in four to eight natural spoken English sentences: first what they told you themselves (기억), then what you noticed (배움), then how they want you to behave (실수 are corrections, each as “what you got wrong” → “what they said”). Leave out what makes no sense. Give the actual facts, never only how many there are. No lists, no symbols, no Korean.' }, { role: 'user', content: known.slice(-60).map(m => m.kind + ': ' + m.text.slice(0, 250)).join('\n') }], 0.3);
+  return said || 'I could not put it into words just now, Master. The notes are on the screen.';
+}

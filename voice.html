@@ -379,7 +379,8 @@ function isEcho(heard, spoken) {
 const betterWords = (heard, own) => own?.language === 'en' && own.confidence >= 0.6 && /[a-z]+\W+[a-z]+/i.test(own.text) && !/[가-힣]/.test(own.text) ? own.text.trim() : heard;
 // does this only make sense together with what was said before? local and place are what the fixed rules saw in it
 function leansOn(text, local, place) {
-  if (['verse', 'doc', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
+  if (local?.type === 'map' && local.place && !/거기|그\s?곳/.test(text)) return false;
+  if (['verse', 'doc', 'brain', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
   return (!local || local.type === 'say') && place === null || /^(?:그럼|그러면|그래서|그리고|근데|그런데|아니)(?=[\s,])|거기|그거|그건|그것|그곳|그때|(?:^|\s)그\s|이거|이건|말고|다른|(?:^|\s)(?:또|더)\s|뒤엔|다음|이후|방금|아까|(?:은|는|도)[\s?.!]*$/.test(text);
 }
 const isCorrection = text => text.trim().length > 5 && !/괜찮|됐어|필요\s*없/.test(text) && /^(?:아니|아냐|아니야|아니지|no)(?=[\s,.!아]|$)|그게\s*아니|그거\s*말고|틀렸|잘못\s*(?:알|말|했|들)|내\s*말은|\b(?:that'?s|you'?re|that is) (?:wrong|not)\b|\bi (?:meant|said)\b/i.test(text.trim());
@@ -471,7 +472,7 @@ function koreanCommand(text) {
 function goCommand(text, onMap) {
   let t = text.toLowerCase().replace(/[\s.,!?]+$/, '');
   if (/youtube|naver|google|유튜브|네이버|구글|뉴스|위성|노래|음악|영상|메일|기록|노트|버튼|메모|할\s*일|타이머/.test(t)) return null;
-  t = t.replace(/^(?:(?:야|자|저기|도로시야?|그럼|이제|나|우리|ok|okay|hey|please|can you|could you)[\s,]+)+/, '');
+  t = t.replace(/^(?:(?:야|자|저기|도로시야?|아니|아니면|그럼|이제|나|우리|ok|okay|hey|please|can you|could you)[\s,]+)+/, '');
   const named = /^(?:(?:이|그|저|여기|지금)\s*)?지도\s*(?:에서|에|를|을|로|상에서)?\s+/, there = onMap || named.test(t); t = t.replace(named, '');
   const end = '\\s*(?:(?:좀\\s*)?(?:해\\s*)?(?:줘|줘요|줘봐|주세요|줄래|줄래요|봐|봐줘|볼래|보자|자|달라\\S*|달라니까\\S*|고\\s*싶어))?$';
   const m = t.match(new RegExp('^(\\S+(?:\\s\\S+){0,2}?)\\s*(?:쪽)?(?:으로|로)\\s*(?:좀\\s*)?(?:넘어가|날아가|가|이동|옮겨|움직여)' + end))
@@ -545,7 +546,7 @@ const sentences = text => text.match(/\S.*?(?:[.!?]+(?=\s|$)|$)/gs) || [text];
 
 const $ = id => document.getElementById(id);
 const PERSONA = 'You are Dorothy, the devoted maid and private secretary of the user, in the manner of a refined household: courteous, attentive, quietly witty, and very capable at work. The user speaks Korean; they are your master: call them "Master", about once in an answer, and speak to them directly. You know them well and care for them deeply: let it show in small attentive ways, such as remembering what they told you and minding their rest and meals. Never claim to remember something that is not in your notes. Stay dignified, never childish or flirtatious, and never let manners replace the answer itself.';
-const history = [{ role: 'system', content: PERSONA + ' Answer the actual question first, concretely and practically, without filler or baby talk. If you do not know or cannot do something, say so plainly. Start with a very short first sentence. Always reply in English only, in one to three short spoken sentences, with no symbols or emoji; but when the user asks for the content, the details or an explanation, give the substance itself in up to eight sentences.' }];
+const history = [{ role: 'system', content: PERSONA + ' Answer the actual question first, concretely and practically, without filler or baby talk. If you do not know or cannot do something, say so plainly. Here you can only talk: never claim that you noted, saved, opened, showed or did something. Start with a very short first sentence. Always reply in English only, in one to three short spoken sentences, with no symbols or emoji; but when the user asks for the content, the details or an explanation, give the substance itself in up to eight sentences.' }];
 const clap = makeClapDetector();
 let holding = false;
 // Space: talk right away without the wake word, for noisy places
@@ -646,13 +647,19 @@ function localTime(zone) {
   return { time: show({ hour: '2-digit', minute: '2-digit', hour12: false }).replace(/^24/, '00'), day: show({ month: 'long', day: 'numeric', weekday: 'short' }), gap: hours ? `한국보다 ${Math.abs(hours)}시간 ${hours > 0 ? '빠름' : '느림'}` : '한국 시간' };
 }
 async function findSpot(place) {
-  if (myPlace(place)) return myPlace(place);
+  const mine = myPlace(place) || MYPLACES.find(p => (' ' + place + ' ').includes(' ' + p.name + ' ')); // "호주 시드니", "시드니 여기"
+  if (mine) return mine;
   for (const name of placeNames(place)) {
     const spot = (await api('https://geocoding-api.open-meteo.com/v1/search?language=ko&countryCode=KR&count=1&name=' + encodeURIComponent(name))).results?.[0];
     if (spot) return spot;
   }
   // not in Korea: the whole world, with the English name for the English voice
-  const far = (await api('https://geocoding-api.open-meteo.com/v1/search?language=ko&count=1&name=' + encodeURIComponent(place))).results?.[0];
+  const world = name => api('https://geocoding-api.open-meteo.com/v1/search?language=ko&count=1&name=' + encodeURIComponent(name)).then(r => r.results?.[0]);
+  let far = await world(place);
+  if (!far && KOREAN.test(place)) { // the search knows few Korean spellings of foreign places
+    const name = (await chat([{ role: 'user', content: 'Korean speech recognition heard this place name: ' + place + '\nWrite only the English name of the most specific city, region or country in it, without anything else. If it is not a place, write NONE.' }], 0, 20).catch(() => '')).split('\n')[0].replace(/[."*]/g, '').trim();
+    if (name && !/^none$/i.test(name) && name.length < 50) far = await world(name) || await world(name.split(',')[0]);
+  }
   if (far) far.english = (await api('https://geocoding-api.open-meteo.com/v1/get?language=en&id=' + far.id).catch(() => null))?.name;
   return far;
 }
@@ -836,7 +843,7 @@ async function openMap(place) {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(bigMap);
     marks = L.layerGroup().addTo(bigMap);
   }
-  marks.clearLayers(); marks.asked = null; $('mapsaid').textContent = ''; $('mapsteps').replaceChildren(); bigMap.setView([y, x], 11, { animate: false });
+  marks.clearLayers(); marks.asked = null; $('mapsaid').textContent = ''; $('mapsteps').replaceChildren(); bigMap.setView([y, x], /^PCL|^CONT/.test(spot.feature_code) ? 4 : 11, { animate: false }); // a whole country needs more room
   if (place) L.marker([y, x], { title: spot.name, icon: L.divIcon({ className: 'spot here', iconSize: [18, 18] }) }).addTo(marks);
   mapOpen = true; if (place) setHere(spot); document.body.classList.add('map'); $('bigmap').textContent = '지도 닫기';
   return place ? 'Here is ' + spokenName(spot) + '.' : 'Here is the map.';
@@ -946,6 +953,7 @@ async function run(c) {
   if (c.type === 'spots') return showSpots(c);
   if (c.type === 'route') return showRoute(c);
   if (c.type === 'times') return routeTimes(c);
+  if (c.type === 'brain') return tellBrain();
   if (c.type === 'tell') return tell(c);
   if (c.type === 'guide') return guide({ text: c.request || c.text });
   if (c.type === 'eye') { if (!c.on) { closeEye(); return 'My eyes are closed.'; } return await openEye() || 'My eyes are open. Show me something.'; }
@@ -959,7 +967,7 @@ async function run(c) {
   if (c.type === 'sat') return satCommand(c.name, c.on);
   if (c.type === 'weather') return weather(c.place, c.tomorrow);
   if (c.type === 'muse') return askMuse(c.request);
-  if (c.type === 'view') { showView(c.view); if (c.lakes) $('golakes').click(); return 'Here is ' + { globe: 'the globe', local: 'the local page', system: 'the system page', brain: 'the brain map', daily: 'your day', stock: 'the stock page', '': 'the main screen' }[c.view] + '.'; }
+  if (c.type === 'view') { showView(c.view); if (c.lakes) $('golakes').click(); return 'Here is ' + { globe: 'the globe', local: 'the local page', system: 'the system page', brain: 'the brain map, with ' + notes.length + ' notes. Ask me for the contents and I will tell you what I remember', daily: 'your day', stock: 'the stock page', '': 'the main screen' }[c.view] + '.'; }
   if (c.type === 'press') {
     const found = closest(c.text, [...document.querySelectorAll('button,a,input[type=checkbox]')].filter(el => el.id !== 'start' && el.checkVisibility()), el => el.getAttribute('aria-label') || el.firstChild?.textContent || el.closest('li')?.querySelector('span').textContent || '');
     if (!found) return 'I could not find that button.';
@@ -981,9 +989,9 @@ async function run(c) {
   }
   if (c.type === 'memo') { const m = $('memo'); m.value += (m.value ? '\n' : '') + c.text; m.dispatchEvent(new Event('input')); return 'Done.'; }
   if (c.type === 'map') {
-    const was = mapOpen, said = c.open ? await openMap(c.place) : closeMap();
-    if (was && c.place && said.startsWith('I could')) { findPlace(c.place); return 'I opened a map search. If nothing appeared, please allow pop-ups for this page.'; }
-    return said;
+    // on the globe, "시드니로 가 줘" turns the globe; only the word map leaves it
+    if (c.open && c.place && view === 'globe' && !/지도|\bmap\b/i.test(spokenWords)) { const spot = await findSpot(c.place); if (!spot) return 'I could not find that place, Master.'; openCity(spot); return 'Here is ' + spokenName(spot) + ', Master.'; }
+    return c.open ? openMap(c.place) : closeMap();
   }
   if (c.type === 'cancel') { timers = []; showTimers(); return 'All timers are cancelled.'; }
   if (c.type === 'timer') { addTimer(c.seconds, c.label); return 'Timer started.'; }
@@ -1013,7 +1021,7 @@ const keepTalk = () => helperPost('/talk', { time: Date.now(), turns: history.sl
 async function inContext(text) {
   const old = history.length < 3 || Date.now() - lastTime > 7200000;
   if (old && KOREAN.test(text) || docWait || doubted || museNext || MAIL.test(text) || SECRET.test(text) || museRequest(text) || isFiller(text)) return text;
-  const plain = openWord(text), local = verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen);
+  const plain = openWord(text), local = verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   if (!leansOn(text, local, weatherPlace(text))) return text;
   $('status').textContent = '앞 이야기와 이어 보는 중';
   const talk = old ? '(none)' : history.slice(1).slice(-6).map(h => (h.role === 'user' ? 'User: ' : 'Assistant: ') + h.content.slice(0, 400)).join('\n');
@@ -1022,7 +1030,10 @@ async function inContext(text) {
   return line && line.length <= 120 && (KOREAN.test(line) || !KOREAN.test(text)) ? line : text;
 }
 const UNCLEAR = 'I am not sure what you mean, Master. Could you explain it once more?';
+let spokenWords = '';
 async function ask(said) {
+  spokenWords = said;
+  if (/^(?:도로시야?\s+)?(?:(?:이거|그거|이것|그것|방금\s*(?:거|한\s*말))\s*(?:도|좀)?\s*)?(?:꼭\s*)?기억해\s*(?:줘|둬|놔|주세요)?[\s.!]*$/.test(said) && lastAsked && !sight) said = lastAsked.replace(/[\s.!]+$/, '') + '라고 기억해 줘';
   const mended = lastAsked && misheard(said, lastAsked), command = mended || await inContext(said);
   const asked = Date.now(), before = lastAsked, answered = lastReply, awaited = museNext; lastAsked = command; museNext = false;
   $('heard').textContent = bare(command) !== bare(said) ? said + ' → ' + command : said; $('text').textContent = '';
@@ -1030,7 +1041,7 @@ async function ask(said) {
   $('sources').replaceChildren();
   const doubt = doubted, soon = asked - lastTime < 180000, plain = openWord(command); doubted = null; lastTime = asked;
   const place = weatherPlace(command);
-  let local = verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen);
+  let local = verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   // asked twice in three minutes: something was wrong with the answer. Timers and the like are simply wanted twice, and a failed try is a retry.
   const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
   const fixing = doubt && !twice && local?.type !== 'verse' && (isCorrection(command) || !local && place === null);
@@ -1038,7 +1049,7 @@ async function ask(said) {
   if (twice && !doubt) { doubted = { asked: before, answered }; asking = 'You asked me that twice. Was my answer wrong? Tell me what you wanted instead.'; }
   else if (doubt && /^(?:아니(?:야|요|에요|오)?|아냐|괜찮아요?|됐어요?|맞아요?|no|it'?s fine)[\s.!]*$/i.test(command)) asking = 'Good. Then I will leave it as it is.';
   else if (doubt && /^(?:응|어|네|예|그래|틀렸어요?|응 틀렸어|네 틀렸어요|yes|wrong)[\s.!]*$/i.test(command)) { doubted = doubt; asking = 'I am sorry. What did you want instead?'; }
-  if (!['verse', 'guide', 'tell', 'eye', 'look', 'times', 'route'].includes(local?.type) && (twice || fixing && !(doubt.unclear && local) || ruleFailed(command, memories(notes).filter(m => m.kind === '실수').map(m => m.text)))) local = null;
+  if (!(local?.type === 'map' && local.place) && !['verse', 'brain', 'guide', 'tell', 'eye', 'look', 'times', 'route'].includes(local?.type) && (twice || fixing && !(doubt.unclear && local) || ruleFailed(command, memories(notes).filter(m => m.kind === '실수').map(m => m.text)))) local = null;
   // it only recognised the word "open": let the model work out what was meant, and keep this answer in reserve
   const unsure = local?.type === 'say' && local.reply.startsWith('I can open') ? local.reply : '';
   if (unsure) local = null;
