@@ -709,18 +709,18 @@ async function weather(place, tomorrow) {
   return `${w.name} is currently ${sky(c.weather_code)} at ${r(c.temperature_2m)} degrees.${clock} Today has ${day}`;
 }
 
-// the user's own music, start-sound.mp3 beside this page: it lies softly under the greeting and fades out over five seconds. Silent without the file
+// the user's own music, start-sound.mp3 beside this page: five seconds in all, the last two fading out. Silent without the file
 const openingFile = fetch('/start-sound.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
 async function openingMusic() {
-  const file = await openingFile; if (!file) return null;
+  const file = await openingFile; if (!file) return;
   const a = new AudioContext(), sound = await a.decodeAudioData(file.slice(0)), d = sound.getChannelData(0); let sum = 0; for (const v of d) sum += v * v;
   // files differ in loudness, so each is brought to the same soft level
-  const even = Math.min(4, 0.07 / (Math.sqrt(sum / d.length) || 1)), play = a.createBufferSource(), g = a.createGain(), to = (level, seconds) => { const now = a.currentTime, from = g.gain.value; g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(from, now); g.gain.linearRampToValueAtTime(level * even, now + seconds); };
-  g.gain.value = 0; play.buffer = sound; play.connect(g).connect(a.destination); play.onended = () => a.close(); play.start(); to(1, 1);
-  return { under: () => to(0.5, 0.6), end: () => { if (a.state !== 'closed') { to(0, 5); play.stop(a.currentTime + 5.1); } } };
+  const level = Math.min(4, 0.07 / (Math.sqrt(sum / d.length) || 1)), play = a.createBufferSource(), g = a.createGain(), now = a.currentTime;
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(level, now + 0.5); g.gain.setValueAtTime(level, now + 3); g.gain.linearRampToValueAtTime(0, now + 5);
+  play.buffer = sound; play.connect(g).connect(a.destination); play.onended = () => a.close(); play.start(now, Math.min(1.5, sound.duration / 4)); play.stop(now + 5); // music mostly begins with its own silence
 }
 $('start').onclick = async () => {
-  const music = openingMusic().catch(() => null);
+  openingMusic().catch(err => console.warn('music', err));
   $('start').disabled = true; $('startsays').textContent = '켜는 중…';
   // the cards open even when the microphone fails: everything but her ears still works
   document.body.classList.add('waking');
@@ -730,7 +730,7 @@ $('start').onclick = async () => {
     $('start').disabled = false; $('startsays').textContent = '눌러서 시작하기';
     if (document.body.classList.contains('cold')) { document.body.classList.replace('cold', 'opening'); setTimeout(() => document.body.classList.remove('opening'), 2200); } // left on, it would play again after every page
   }
-  try { if (mode === 'wake') await hello(found, music); } finally { (await music)?.end(); }
+  if (mode === 'wake') await hello(found);
 };
 async function wakeUp() {
   // only one tab may listen, or every open tab answers at once
@@ -1174,11 +1174,11 @@ async function ask(said) {
   setMode('command');
 }
 
-async function hello(found, music) {
+async function hello(found) {
   setMode('busy'); await Promise.all([found, new Promise(r => setTimeout(r, 1300))]); // after the opening sound
   const w = await Promise.race([forecast(basePlace()), new Promise(r => setTimeout(r, 4000))]).catch(() => null), t = w && Math.round(w.current.temperature_2m);
   const line = 'Hello, Master. It is ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + (w ? ', and the weather in ' + w.name + ' is ' + sky(w.current.weather_code) + ', ' + (t < 0 ? 'minus ' : '') + Math.abs(t) + ' degrees.' : '.') + ' How may I help you?';
-  $('text').textContent = line; (await music)?.under();
+  $('text').textContent = line;
   await speak(line).catch(err => console.warn('hello', err));
   setMode('command'); deadline = Date.now() + 60000; // the first question needs no "도로시"
 }
