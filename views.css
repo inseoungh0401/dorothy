@@ -80,7 +80,7 @@ dialog::backdrop{background:#060911cc}
 dialog form{flex-direction:column;gap:12px}
 dialog label{display:grid;gap:4px;color:var(--soft)}
 dialog label.check{display:flex;align-items:center;gap:8px;color:var(--ink)}
-dialog input,dialog select,dialog textarea,input[type=time]{padding:6px 8px;border:1px solid #64748b;border-radius:4px;background:#0a0f1a;color:var(--ink);font:inherit}
+dialog input,dialog select,dialog textarea,input[type=time],input[type=date]{color-scheme:dark;padding:6px 8px;border:1px solid #64748b;border-radius:4px;background:#0a0f1a;color:var(--ink);font:inherit}
 dialog textarea{min-height:110px}
 dialog .buttons{display:flex;justify-content:flex-end;gap:6px}
 dialog .buttons button:first-child{margin-right:auto}
@@ -136,3 +136,5 @@ dialog .buttons button:first-child{margin-right:auto}
 #eyebox{position:fixed;left:360px;top:64px;width:270px;z-index:25;touch-action:none}#eyebox[hidden]{display:none}#eye{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;transform:scaleX(-1);margin-bottom:6px}#eyebox.looking #eye{outline:2px solid #38bdf8}@media(max-width:900px){#eyebox{left:12px;width:200px}}
 #linkdialog{max-width:460px}#linkdialog h2{font-size:14px}#linkdialog ol{margin:12px 0;padding-left:20px;line-height:1.9}#linkdialog ol a{color:var(--sky);text-decoration:underline}#linkform{display:flex;gap:6px}#linkform input{flex:1;min-width:0}#linkdialog small{display:block;margin-top:8px}
 .homespot{display:grid;place-items:center;border-radius:50%;background:#fbbf24;border:2px solid #fff;color:#1c1200;font:700 16px/1 var(--mono);box-shadow:0 0 14px #fbbf24}.homename{background:#0a0f1ae6;border:1px solid #fbbf2488;color:#fde68a;box-shadow:none;font:500 12px/1.4 var(--body)}.homename:before{display:none}
+.amber{color:#fbbf24}#notebox h3{margin:0 0 8px;font-size:18px;color:#fde68a}#notebox ul{margin:4px 0 10px;padding-left:18px;overflow-wrap:anywhere}
+.leafrow{display:flex;align-items:center}.leafrow .leaf{flex:1;min-width:0}.erase{flex:none;padding:2px 8px;border:0;background:none;color:var(--soft);font-size:12px}#notebox .erase{border:1px solid var(--line);border-radius:4px;padding:5px 10px}.erase:hover,.erase.sure{color:#fb7185}

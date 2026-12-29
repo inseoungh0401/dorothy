@@ -193,8 +193,8 @@
 </div>
 <div class="screen" data-screen="brain" hidden>
   <section class="panel"><header><h2>기록 보관함</h2><span class="tagline sky">D:\Dorothy</span></header><div style="display:flex;gap:4px"><input type="text" id="brainfind" aria-label="기록 검색" placeholder="기록 검색..." autocomplete="off"><button class="chip accent" id="newnote">+ 새 노트</button></div><div class="scroll" id="tree"></div></section>
-  <section class="panel"><header><h2>지식 구체</h2><span class="tagline green" id="braincount"></span></header><canvas id="brainball" role="img" aria-label="기록들의 연결을 보여주는 구체"></canvas><div class="tagline"><span class="sky">● 대화</span> <span class="green">● 기억</span> <span class="violet">● 메모</span> <span class="soft">끌어서 돌리기</span></div></section>
-  <div class="col"><section class="panel grow"><header><h2>노트</h2><span class="tagline violet">NOTE</span></header><div class="scroll" id="notebox" aria-live="polite"></div></section><section class="panel grow"><header><h2>비슷한 기록</h2><span class="tagline violet">LINKS</span></header><ul class="scroll" id="near"></ul></section></div>
+  <section class="panel"><header><h2>지식 구체</h2><span class="tagline green" id="braincount"></span></header><canvas id="brainball" role="img" aria-label="기록들의 연결을 보여주는 구체"></canvas><div class="tagline"><span class="amber">● 주제</span> <span class="green">● 기억</span> <span class="violet">● 메모</span> <span class="soft">끌어서 돌리기</span></div></section>
+  <div class="col"><section class="panel grow"><header><h2>노트</h2><span class="tagline violet">NOTE</span></header><div class="scroll" id="notebox" aria-live="polite"></div></section><section class="panel grow"><header><h2>연결된 노트</h2><span class="tagline violet">LINKS</span></header><ul class="scroll" id="near"></ul></section></div>
 </div>
 <div class="screen" data-screen="daily" hidden>
   <div class="col" id="dailyleft"><section class="panel"><header><h2>오늘의 브리핑</h2><button class="chip" id="playbrief">▶ 읽어 주기</button></header><p id="brieftext"></p></section></div>
@@ -347,13 +347,20 @@ function parseNotes(text) {
   return out;
 }
 // Korean endings change, so notes are matched by pairs of letters; rare pairs count more
+const ALIKE = ['와이프 아내 집사람 부인', '엄마 어머니', '아빠 아버지', '생일 생년월일 태어난 생이야', '남편 신랑', '회사 직장', '전화번호 연락처', '좋아하 좋아해 취향', '못 먹 싫어하 싫어해 알레르기'].map(l => l.split(' '));
+const letterPairs = s => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).flatMap(w => w.length < 2 ? [] : [...w].slice(1).map((ch, i) => w[i] + ch)));
+const COMMON = letterPairs('내가 전에 지난번 어제 뭐라고 했지 말했 얘기 알려 줘요 찾아줘 보여 줄래 기억나 있어 어떻게 무엇 언제 얼마 누구 뭐야 이름이 도로시 해줘');
+// what was told or written down counts for more than what was only said in passing, and weak matches next to a good one are left out
 function recall(question, notes, most = 6) {
-  const pairs = s => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).flatMap(w => w.length < 2 ? [] : [...w].slice(1).map((ch, i) => w[i] + ch)));
-  const common = pairs('내가 전에 지난번 어제 뭐라고 했지 말했 얘기 알려 줘요 찾아줘 기억나 있어 어떻게 무엇 언제 얼마 도로시'), want = [...pairs(question)].filter(p => !common.has(p)), sets = notes.map(pairs);
-  const worth = new Map(want.map(p => [p, Math.log(1 + notes.length / (1 + sets.filter(s => s.has(p)).length))]));
-  return notes.map((note, i) => [note, want.reduce((sum, p) => sum + (sets[i].has(p) ? worth.get(p) : 0), 0), i])
-    .filter(([, score]) => score > 0).sort((a, b) => b[1] - a[1] || b[2] - a[2]).slice(0, most).map(([note]) => note);
+  const asked = question + ' ' + ALIKE.filter(g => g.some(w => w.length > 1 && question.includes(w))).flat().join(' ');
+  const want = [...letterPairs(asked)].filter(p => !COMMON.has(p)), texts = notes.map(n => n.toLowerCase());
+  const worth = new Map(want.map(p => [p, Math.log(1 + notes.length / (1 + texts.reduce((n, t) => n + t.includes(p), 0)))]));
+  const found = notes.map((note, i) => [note, want.reduce((sum, p) => sum + (texts[i].includes(p) ? worth.get(p) : 0), 0) * (/^\S+ \S+ (?:기억|배움|메모): /.test(note) ? 1.5 : 1), i])
+    .filter(([, score]) => score > 0).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+  return found.filter(([, score]) => score >= found[0][1] * 0.3).slice(0, most).map(([note]) => note);
 }
+// a plain command and its "Here is ..." say nothing worth remembering
+const justDone = note => / \/ 도로시: (?:Here (?:is|are)|Done|Added|I (?:opened|saved|added|closed|cannot|could not|am not sure)|Your routine|My eyes|All right|Yes,|At what)/.test(note);
 // What she knows: told (기억), learned from a day (배움), corrected (실수). The day files are only ever added to, so forgetting is a line too (잊음).
 function memories(notes) {
   const kept = new Map();
@@ -1028,7 +1035,7 @@ async function note(who, text, reply) {
   const body = `- ${now.toTimeString().slice(0, 5)} ${who}: ${one(text)}\n` + (reply ? `  도로시: ${one(reply)}\n` : '');
   const res = await fetch(NOTES, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body });
   if (!res.ok) throw new Error('notes ' + res.status);
-  notes.push(...parseNotes(`# ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}\n` + body)); showNotes();
+  notes.push(...parseNotes(`# ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}\n` + body)); showNotes(); if (/^(?:기억|배움|메모|잊음)$/.test(who)) tidySoon();
 }
 function showNotes() {
   const q = $('findnote').value.trim(), found = q ? recall(q, notes, 30) : notes.slice(-30).reverse();
@@ -1205,8 +1212,8 @@ async function ask(said) {
     const foreign = /[가-힣\u3040-\u30ff\u4e00-\u9fff]/;
     // the small model follows the language rule only when it is repeated next to the question
     const about = load('about', '').trim();
-    const known = memories(notes), lessons = chooseMemories(known.filter(m => m.kind === '실수'), command, 10).map(m => m.text), facts = chooseMemories(known.filter(m => m.kind !== '실수'), command, 30).map(m => m.line), past = recall(command, notes.filter(n => !/^\S+ \S+ (?:기억|배움|실수|잊음):/.test(n)));
-    const memory = facts.length + past.length ? '\n\nThe user\'s own earlier notes, with dates. Use them only when they help with this question, and never invent any:\n' + [...facts, ...past].map(n => n.slice(0, 300)).join('\n') : '';
+    const known = memories(notes), lessons = chooseMemories(known.filter(m => m.kind === '실수'), command, 10).map(m => m.text), facts = chooseMemories(known.filter(m => m.kind !== '실수'), command, 30).map(m => m.line), past = recall(command, notes.filter(n => !/^\S+ \S+ (?:기억|배움|실수|잊음):/.test(n) && !justDone(n))), themes = topicsFor(command);
+    const memory = facts.length + past.length + themes.length ? '\n\nThe user\'s own earlier notes, with dates. Use them only when they help with this question, and never invent any:\n' + [...themes, ...facts, ...past].map(n => n.slice(0, 700)).join('\n') : '';
     const corrected = lessons.length ? '\n\nThe user corrected you before. Do not repeat these mistakes:\n' + lessons.join('\n') : '';
     const now = new Date().toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' });
     // choosing and answering are asked at the same time: one model doing both says "done" without doing it

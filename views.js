@@ -269,17 +269,30 @@ function splitNote(line) {
   const m = line.match(/^(\S+) (\d\d:\d\d) ([^:]{1,10}): ([\s\S]*?)(?: \/ 도로시: ([\s\S]*))?$/);
   return m ? { line, day: m[1], time: m[2], who: m[3], text: m[4], reply: m[5] || '' } : { line, day: line.slice(0, 10), time: '', who: '기록', text: line, reply: '' };
 }
-// pairs of notes that talk about the same thing: a [[link]], or enough shared letter pairs
-function noteLinks(items) {
-  const pairs = items.map(n => new Set((n.text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).flatMap(w => [...w].slice(1).map((ch, i) => w[i] + ch)))), links = [];
-  for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
-    let same = 0;
-    for (const p of pairs[a]) if (pairs[b].has(p)) same++;
-    const named = (from, to) => [...from.text.matchAll(/\[\[(.+?)\]\]/g)].some(m => to.text.includes(m[1]));
-    if (named(items[a], items[b]) || named(items[b], items[a]) || same >= 2 && same / Math.min(pairs[a].size, pairs[b].size) >= 0.4) links.push([a, b]);
-  }
-  return links;
+// what goes into the topic notes: things told, learned and written down, never commands
+function worthKeeping(notes) {
+  const gone = new Set(memories(notes).map(m => m.line));
+  return notes.filter(n => /^\S+ \S+ 메모: ./.test(n) || /^\S+ \S+ (?:기억|배움): ./.test(n) && gone.has(n)).slice(-120).map(splitNote);
 }
+// the model's plan for the topic notes; an item it forgot goes under 기타, and links only lead to topics that exist
+function topicsOf(reply, items) {
+  const list = [], used = new Set(); let now = null;
+  for (const l of reply.split('\n')) {
+    const m = l.trim().match(/^[*#\-\s]*(TOPIC|SUM|ITEMS|LINKS)[*:\s]+(.+)$/i); if (!m) { if (now?.sum && l.trim()) now.sum += ' ' + l.trim(); continue; }
+    const kind = m[1].toUpperCase(), text = m[2].replace(/\*\*/g, '').trim();
+    if (kind === 'TOPIC') { const title = text.replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 30); now = title ? list.find(t => t.title === title) || (list.push({ title, sum: '', items: [], links: [] }), list.at(-1)) : null; }
+    else if (!now) continue;
+    else if (kind === 'SUM') now.sum = (now.sum + ' ' + text).trim();
+    else if (kind === 'ITEMS') for (const n of text.match(/\d+/g) || []) { const it = items[n - 1]; if (it && !now.items.includes(it.line)) { now.items.push(it.line); used.add(it.line); } }
+    else now.links.push(...text.split(/[,;]/).map(s => s.replace(/[[\]]/g, '').trim()));
+  }
+  const kept = list.filter(t => t.items.length); if (!kept.length) return [];
+  const left = items.filter(i => !used.has(i.line)).map(i => i.line); if (left.length) { const o = kept.find(t => t.title === '기타'); o ? o.items.push(...left) : kept.push({ title: '기타', sum: '', items: left, links: [] }); }
+  for (const t of kept) t.links = [...new Set([...t.links, ...kept.filter(o => o !== t && o.items.some(i => t.items.includes(i))).map(o => o.title)])].filter(n => n !== t.title && kept.some(o => o.title === n));
+  return kept;
+}
+// one topic as an Obsidian note
+const topicFile = t => '---\ndorothy: auto\n---\n# ' + t.title + '\n\n' + (t.sum ? t.sum + '\n\n' : '') + '## 기록\n' + t.items.map(l => splitNote(l)).map(n => '- ' + n.text + ' ([[' + n.day + ']] ' + n.time + ')').join('\n') + '\n' + (t.links.length ? '\n## 연결\n' + t.links.map(n => '- [[' + n + ']]').join('\n') + '\n' : '') + '\n> 도로시가 자동으로 다시 쓰는 노트예요. 직접 쓰는 글은 다른 파일에 적어 주세요.\n';
 // Mail, calendar and research go to Muse. What can be done here stays here, unless Muse is named.
 // "뮤즈한테 ○○ 물어봐" anywhere in the sentence: what to ask, or whether it points at the sentence before ("이거 뮤즈한테 시켜 줘")
 function museRequest(text) {
@@ -712,26 +725,79 @@ $('scratchsave').onclick = async () => { if (await keep('메모', $('scratch'), 
 $('memosave').onclick = async () => { if (await keep('메모', $('memo'), $('memosaid'))) { $('memo').value = ''; $('memo').oninput(); } };
 
 // ---- brain: the notes in D:\Dorothy
-let brain = [], links = [], chosen = null, by = 0.4, bx = 0.2, brainQuery = '';
-function openBrain() {
-  const all = notes.map(splitNote), hit = brainQuery ? new Set(recall(brainQuery, notes, 60)) : null;
-  // shortcut: draws the newest 150 notes, add paging if older ones must be on the sphere too
-  brain = (hit ? all.filter(n => hit.has(n.line) || n.line.includes(brainQuery)) : all).slice(-150);
-  links = noteLinks(brain);
-  brain.forEach((n, i) => { const y = 1 - 2 * (i + 0.5) / brain.length, r = Math.sqrt(1 - y * y), a = i * 2.39996; n.at = [r * Math.cos(a), y, r * Math.sin(a)]; });
-  if (!brain.includes(chosen)) chosen = brain.find(n => n.line === chosen?.line) || brain.at(-1) || null;
-  $('braincount').textContent = notes.length + '개 기록 · 연결 ' + links.length + '개';
-  const days = Map.groupBy([...brain].reverse(), n => n.day);
-  $('tree').replaceChildren(...(days.size ? [...days].map(([day, list], i) => make('details', { open: i < 3 || !!brainQuery }, make('summary', {}, day, make('small', { textContent: list.length })), ...list.map(n => make('button', { className: 'leaf', textContent: n.text, onclick: () => choose(n) })))) : [make('p', { className: 'soft', textContent: brainQuery ? '찾는 기록이 없어요' : '아직 기록이 없어요' })]));
-  choose(chosen);
+let topics = load('topics', []), tidying = false, tidyAt = 0;
+// the summaries that belong to a question, so that everything known about one subject comes along
+const topicsFor = question => { if (!sameItems(worthKeeping(notes))) return []; const lines = topics.filter(t => t.sum).map(t => '[' + t.title + '] ' + t.sum), text = topics.flatMap(t => t.sum ? [lines.find(l => l.startsWith('[' + t.title + ']'))] : []); return recall(question, text, 2); };
+const sameItems = items => items.map(i => i.line).join('\n') === load('topicsof', '');
+async function tidyTopics() {
+  const items = worthKeeping(notes); if (tidying || sameItems(items)) return;
+  if (!items.length) { topics = []; save('topics', topics); save('topicsof', ''); return void helperPost('/topics', []).catch(err => console.warn('topics', err)); }
+  tidying = true; if (view === 'brain') $('braincount').textContent = '주제별로 정리하는 중…';
+  try {
+    const reply = await chat([{ role: 'system', content: `You keep a personal knowledge base like an Obsidian vault for one user, in Korean. You get numbered notes. Sort them into broad topic notes, as one would name folders: 가족, 일, 여행, 음식, 건강 and so on. Few and wide: at most 10 topics, never one topic per note unless nothing else fits, and never a single sentence as a title. A note may belong to two topics. Keep the titles of the topics that exist when they still fit.
+For every topic output exactly these four lines, nothing else:
+TOPIC <title, one to three Korean words>
+SUM <a detailed summary in Korean, two to eight full sentences ending in 다, holding every name, date, place and relation from its notes; join what belongs together; never guess or add anything>
+ITEMS <numbers of its notes, separated by commas>
+LINKS <titles of other topics it is connected with, separated by commas, or ->` }, { role: 'user', content: (topics.length ? 'Topics that exist: ' + topics.map(t => t.title).join(', ') + '\n\n' : '') + items.map((n, i) => i + 1 + '. (' + n.day + ') ' + n.text.slice(0, 400)).join('\n') }], 0, 4096);
+    const made = topicsOf(reply || '', items); if (!made.length) throw new Error('빈 답');
+    if (worthKeeping(notes).map(i => i.line).join() !== items.map(i => i.line).join()) return void tidySoon(); // changed meanwhile: sort again
+    topics = made; save('topics', topics); save('topicsof', items.map(i => i.line).join('\n'));
+    await helperPost('/topics', made.map(t => ({ name: t.title, text: topicFile(t) }))).catch(err => console.warn('topics', err));
+  } catch (err) { console.warn('topics', err); } finally { tidying = false; }
+  if (view === 'brain') openBrain(true);
 }
-const colorOf = n => n.who === '나' ? '#38bdf8' : /기억|배움|실수/.test(n.who) ? '#34d399' : '#a855f7';
+// a note was added: wait until the user has finished, then sort once
+function tidySoon() { clearTimeout(tidyAt); tidyAt = setTimeout(tidyTopics, 20000); }
+let brain = [], links = [], chosen = null, by = 0.4, bx = 0.2, brainQuery = '';
+function openBrain(tidied) {
+  const all = notes.map(splitNote), hit = brainQuery ? new Set(recall(brainQuery, notes, 60)) : null, fits = n => !hit || hit.has(n.line) || n.line.includes(brainQuery);
+  const items = worthKeeping(notes).filter(fits), known = new Set(items.map(n => n.line));
+  const shown = topics.map(t => ({ ...t, items: t.items.filter(l => known.has(l)) })).filter(t => t.items.length || hit && (t.title + t.sum).includes(brainQuery));
+  // topics are the big points, their notes stand around them; what was said in passing is only in the list
+  const heads = shown.map(t => ({ line: '#' + t.title, who: '주제', text: t.title, day: '', time: '', reply: '', topic: t }));
+  brain = [...heads, ...items]; links = [];
+  heads.forEach((h, i) => { const y = heads.length < 2 ? 0 : 0.8 - 1.6 * i / (heads.length - 1), r = Math.sqrt(1 - y * y), a = i * 2.39996; h.at = [r * Math.cos(a), y, r * Math.sin(a)]; });
+  items.forEach((n, i) => {
+    const homes = heads.filter(h => h.topic.items.includes(n.line)), k = i * 2.39996, near = homes[0]?.at || [0, 0, 0], p = near.map((v, x) => v + 0.42 * [Math.cos(k), Math.sin(k * 1.7), Math.sin(k)][x]), far = Math.hypot(...p) || 1;
+    n.at = p.map(v => v / far); for (const h of homes) links.push([brain.indexOf(h), heads.length + i]);
+  });
+  heads.forEach((h, a) => heads.forEach((o, b) => { if (a < b && (h.topic.links.includes(o.text) || o.topic.links.includes(h.text))) links.push([a, b]); }));
+  chosen = brain.find(n => n.line === chosen?.line) || all.find(n => n.line === chosen?.line) || brain[0] || null;
+  $('braincount').textContent = '주제 ' + heads.length + '개 · 기록 ' + items.length + '개';
+  const leaf = n => make('div', { className: 'leafrow' }, make('button', { className: 'leaf', textContent: n.text, onclick: () => choose(n) }), eraser([n])), talk = all.filter(n => !known.has(n.line) && !['잊음'].includes(n.who) && fits(n)).slice(-150).reverse();
+  const loose = items.filter(n => !heads.some(h => h.topic.items.includes(n.line)));
+  $('tree').replaceChildren(...heads.map((h, i) => { const d = make('details', { open: i < 4 || !!hit }, make('summary', { onclick: () => choose(h) }, h.text, make('small', { textContent: h.topic.items.length })), ...items.filter(n => h.topic.items.includes(n.line)).map(leaf)); return d; }),
+    ...(loose.length ? [make('details', { open: true }, make('summary', {}, '아직 정리 전', make('small', { textContent: loose.length })), ...loose.map(leaf))] : []),
+    ...(talk.length ? [make('details', { open: !!hit && !brain.length }, make('summary', {}, '지나간 대화', make('small', { textContent: talk.length })), ...talk.map(leaf))] : []),
+    ...(brain.length || talk.length ? [] : [make('p', { className: 'soft', textContent: brainQuery ? '찾는 기록이 없어요' : '아직 기록이 없어요. “○○ 기억해 줘”라고 말해 보세요.' })]));
+  choose(chosen);
+  if (tidied !== true && !hit) tidyTopics();
+}
+// taken out of the day's file itself, not only out of sight
+async function erase(list) {
+  try {
+    for (const n of list) { await helperPost('/forget', { day: n.day, entry: n.line.slice(11) }); const i = notes.indexOf(n.line); if (i >= 0) notes.splice(i, 1); }
+    for (const t of topics) if (t.items.some(l => list.some(n => n.line === l))) { t.sum = ''; t.items = t.items.filter(l => notes.includes(l)); }
+    topics = topics.filter(t => t.items.length); save('topics', topics);
+    if (list.some(n => n.line === chosen?.line) || chosen?.topic) chosen = null;
+    showNotes(); showLearned(); openBrain();
+  } catch (err) { openBrain(true); $('braincount').textContent = '지우지 못했어요 (' + err.message + ')'; }
+}
+// the first press asks, the second one erases
+function eraser(list, label) {
+  const b = make('button', { type: 'button', className: 'erase', textContent: label || '✕', ariaLabel: label || list[0].text.slice(0, 40) + ' 지우기' }); let sure = 0;
+  b.onclick = () => { if (sure) { clearTimeout(sure); b.disabled = true; return void erase(list); } b.textContent = '지울까요?'; b.classList.add('sure'); sure = setTimeout(() => { sure = 0; b.textContent = label || '✕'; b.classList.remove('sure'); }, 4000); };
+  return b;
+}
+const colorOf = n => n.topic ? '#fbbf24' : n.who === '나' ? '#38bdf8' : /기억|배움|실수/.test(n.who) ? '#34d399' : '#a855f7';
 function choose(n) {
   chosen = n; $('notebox').replaceChildren(); if (!n) return;
   const near = links.flatMap(([a, b]) => brain[a] === n ? [brain[b]] : brain[b] === n ? [brain[a]] : []);
   const part = (cls, title, text) => text ? [make('b', { className: 'tagline ' + cls, textContent: title }), make('p', { textContent: text })] : [];
-  $('notebox').append(make('small', { className: 'soft', textContent: `${n.day} ${n.time} · ${n.who === '나' ? '대화' : n.who}` }), ...part('sky', n.who === '나' ? '내가 한 말' : n.who, n.text), ...part('green', '도로시', n.reply));
-  $('near').replaceChildren(...(near.length ? near.map(o => make('li', {}, make('button', { className: 'row', textContent: o.text, onclick: () => choose(o) }))) : [make('li', { className: 'soft', textContent: '비슷한 기록이 없어요' })]));
+  if (n.topic) $('notebox').append(make('h3', { textContent: n.text }), ...part('green', '정리', n.topic.sum), make('b', { className: 'tagline sky', textContent: '기록 ' + n.topic.items.length + '개' }), make('ul', {}, ...n.topic.items.map(l => make('li', { textContent: splitNote(l).text }))), eraser(n.topic.items.map(splitNote), '이 주제의 기록 ' + n.topic.items.length + '개 지우기'));
+  else $('notebox').append(make('small', { className: 'soft', textContent: `${n.day} ${n.time} · ${n.who === '나' ? '대화' : n.who}` }), ...part('sky', n.who === '나' ? '내가 한 말' : n.who, n.text), ...part('green', '도로시', n.reply), eraser([n], '이 기록 지우기'));
+  $('near').replaceChildren(...(near.length ? near.map(o => make('li', {}, make('button', { className: 'row', textContent: o.text, onclick: () => choose(o) }))) : [make('li', { className: 'soft', textContent: '연결된 노트가 없어요' })]));
 }
 onOpen.brain = openBrain;
 $('brainfind').oninput = () => { brainQuery = $('brainfind').value.trim(); openBrain(); };
@@ -747,8 +813,8 @@ function drawBrain() {
   g.font = '12px "Noto Sans KR",sans-serif'; g.textAlign = 'center';
   brain.forEach((n, i) => {
     const [x, y, z] = at[i], mine = i === here;
-    g.globalAlpha = mine ? 1 : 0.35 + 0.6 * (z + 1) / 2; g.fillStyle = colorOf(n); g.beginPath(); g.arc(x, y, mine ? 8 : 3 + 2 * (z + 1) / 2, 0, 7); g.fill();
-    if (mine || z > 0.55 && brain.length <= 40) { g.fillStyle = '#edf2f7'; g.fillText(n.text.length > 16 ? n.text.slice(0, 16) + '…' : n.text, x, y + 20); }
+    g.globalAlpha = mine ? 1 : 0.35 + 0.6 * (z + 1) / 2; g.fillStyle = colorOf(n); g.beginPath(); g.arc(x, y, (n.topic ? 7 : 0) + (mine ? 8 : 3 + 2 * (z + 1) / 2), 0, 7); g.fill();
+    if (mine || n.topic || z > 0.55 && brain.length <= 40) { g.fillStyle = n.topic ? '#fde68a' : '#edf2f7'; g.fillText(n.text.length > 16 ? n.text.slice(0, 16) + '…' : n.text, x, y + (n.topic ? 28 : 20)); }
   });
   g.globalAlpha = 1;
 }

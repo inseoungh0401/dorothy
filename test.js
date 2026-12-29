@@ -100,6 +100,7 @@ const kept = parseNotes('# 2026-12-28\n\n- 09:10 기억: 김사장님 견적은 
 assert.equal(kept[1], '2026-12-28 10:00 나: 오늘 날씨 어때 / 도로시: Clear.');
 assert.deepEqual(recall('내가 전에 김사장님 견적 얼마라고 했지?', kept), [kept[0]]);
 assert.deepEqual(recall('비행기 표', kept), []);
+{ const l = ['2026-12-30 01:00 나: 와이프 노래 틀어 줘 / 도로시: Sure.', '2026-12-30 01:01 메모: 내 와이프 이름은 미나', '2026-12-30 01:02 나: 오늘 점심 추천 / 도로시: Soup.']; assert.equal(recall('아내 이름이 뭐야', l)[0], l[1]); assert.equal(recall('점심 뭐 먹지', l).length, 1); }
 assert.deepEqual(localCommand('Can you open the map'), { type: 'map', open: true, place: '' });
 assert.equal(localCommand('close the map').open, false);
 assert.equal(localCommand('open google maps').type, 'open');
@@ -118,7 +119,7 @@ console.log('ok');
   const chosen = chooseMemories(many, '런던 이사 언제야', 10); assert.equal(chosen.length, 10); assert.equal(chosen[0], many[0]); assert.equal(chosen[9], many[49]);
   assert.deepEqual(stumbles(parseNotes('# 2026-12-29\n- 09:00 나: 엑셀 열어 줘\n  도로시: I am afraid I cannot do that yet.\n- 09:01 나: 지도 열어 줘\n  도로시: Here is the map.\n')), [{ text: '엑셀 열어 줘', day: '12-29' }]);
   assert.deepEqual(learnedLines('- 대구 출신이다.\nNONE\n2. 메일을 기다린다\n'), ['대구 출신이다.']); }
-const v = new Function(src.split('// LOGIC-START')[1].split('// LOGIC-END')[0] + require('fs').readFileSync(__dirname + '/views.js', 'utf8').split('// LOGIC-START')[1].split('// LOGIC-END')[0] + 'return { eventCommand, memoCommand, routineCommand, unfinished, homeOf, linkCommand, readCalendar, eventsBetween, daysAsked, agendaCommand, unnamed, isScrap, brainCommand, tellCommand, guideCommand, lookCommand, isHush, isEcho, betterWords, leansOn, timesCommand, minutesUntil, misheard, docCommand, chooseDoc, coverNumbers, openWord, ruleFailed, searchResults, prayerWords, verseCommand, verseAloud, TRANSIT, transitAt, transitSummary, viewCommand, satelliteAt, isDue, dayOf, splitNote, noteLinks, forMuse, findAnswer, actionOf, museRequest, findSats, SATGROUPS, isFiller };')();
+const v = new Function(src.split('// LOGIC-START')[1].split('// LOGIC-END')[0] + require('fs').readFileSync(__dirname + '/views.js', 'utf8').split('// LOGIC-START')[1].split('// LOGIC-END')[0] + 'return { worthKeeping, topicsOf, topicFile, eventCommand, memoCommand, routineCommand, unfinished, homeOf, linkCommand, readCalendar, eventsBetween, daysAsked, agendaCommand, unnamed, isScrap, brainCommand, tellCommand, guideCommand, lookCommand, isHush, isEcho, betterWords, leansOn, timesCommand, minutesUntil, misheard, docCommand, chooseDoc, coverNumbers, openWord, ruleFailed, searchResults, prayerWords, verseCommand, verseAloud, TRANSIT, transitAt, transitSummary, viewCommand, satelliteAt, isDue, dayOf, splitNote, forMuse, findAnswer, actionOf, museRequest, findSats, SATGROUPS, isFiller };')();
 for (const [said, view] of [['시스템 열어 줘', 'system'], ['브레인으로 이동해 줘', 'brain'], ['지구본 보여줘', 'globe'], ['3D 지구 보여줘', 'globe'], ['데일리 화면 열어줘', 'daily'], ['동네 소식 보여줘', 'local'], ['컨트롤 룸으로 돌아가', ''], ['open brain', 'brain'], ['go to the system', 'system']]) assert.deepEqual(v.viewCommand(said), { type: 'view', view }, said);
 for (const said of ['유튜브 열어 줘', '지도 열어 줘', '시스템이 뭐야', '브레인 영상 틀어 줘', '일정 추가해 줘']) assert.equal(v.viewCommand(said), null, said);
 for (const said of ['브리핑 해 줘', '오늘 브리핑 읽어줘', '브리핑']) assert.equal(v.viewCommand(said)?.type, 'briefing', said);
@@ -129,7 +130,11 @@ assert(v.isDue('07:30', '', at(7, 30)) && v.isDue('07:30', '2026-12-28', at(7, 3
 assert(!v.isDue('07:30', '2026-12-29', at(7, 31)) && !v.isDue('07:30', '', at(7, 29)) && !v.isDue('07:30', '', at(9, 0)));
 const q = v.splitNote('2026-12-29 19:40 나: 회의는 몇 시: 확인 / 도로시: At eight.');
 assert.deepEqual([q.day, q.time, q.who, q.text, q.reply], ['2026-12-29', '19:40', '나', '회의는 몇 시: 확인', 'At eight.']);
-assert.deepEqual(v.noteLinks([{ text: '강릉 천문대 관측' }, { text: '천문대 관측 일정' }, { text: '저녁 장보기' }, { text: '[[장보기]] 목록' }]), [[0, 1], [2, 3]]);
+{ const raw = ['2026-12-30 01:00 나: 불 켜 줘 / 도로시: Done.', '2026-12-30 01:01 메모: 동생은 부산에 산다', '2026-12-30 01:02 기억: 부산 회의', '2026-12-30 01:03 기억: 틀린 것', '2026-12-30 01:04 잊음: 틀린 것', '2026-12-30 01:05 배움: 커피를 좋아한다'], items = v.worthKeeping(raw);
+  assert.deepEqual(items.map(i => i.text), ['동생은 부산에 산다', '부산 회의', '커피를 좋아한다']);
+  const t = v.topicsOf('TOPIC 가족\nSUM 동생은 부산에 산다.\nITEMS 1\nLINKS 일, 없는것\nTOPIC: 일/회의\nSUM 회의.\nITEMS 2, 9\nLINKS -\nTOPIC 빈 것\nSUM x\nITEMS 77', items);
+  assert.deepEqual(t.map(x => [x.title, x.items.length, x.links]), [['가족', 1, []], ['일 회의', 1, []], ['기타', 1, []]]); assert.equal(t[0].sum, '동생은 부산에 산다.'); assert.deepEqual(v.topicsOf('sorry', items), []);
+  assert.deepEqual(v.topicsOf('TOPIC A\nITEMS 1,2\nTOPIC B\nITEMS 2,3', items).map(x => x.links), [['B'], ['A']]); assert.ok(v.topicFile(t[0]).startsWith('---\ndorothy: auto\n---\n# 가족') && v.topicFile(t[0]).includes('([[2026-12-30]] 01:01)')); }
 const goes = said => v.forMuse(said, v.viewCommand(said) || localCommand(said));
 for (const said of ['메일 확인해 줘', '새 메일 찾아 줘', '오늘 일정 알려줘', '오후 일정 알려 줘', '전기차 보조금 조사해 줘', '강릉 숙소 비교해 줘', '내일 회의 몇 시야', 'check my email', 'research electric cars']) assert(goes(said), 'to Muse: ' + said);
 for (const [said, topic] of [['오늘 뉴스 뭐야', ''], ['뉴스 알려줘', ''], ['강릉 뉴스 읽어 줘', '강릉'], ['오늘 경제 뉴스 요약해 줘', '경제'], ['what is the news today', '']]) assert.deepEqual(v.viewCommand(said), { type: 'news', topic }, said);

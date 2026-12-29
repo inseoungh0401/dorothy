@@ -156,6 +156,36 @@ try {
                 $null = $text | ConvertFrom-Json
                 [IO.File]::AppendAllText("$notes\log\$(Get-Date -Format 'yyyy-MM-dd').jsonl", ($text -replace '[\r\n]+', ' ') + "`n")
                 $c.Response.StatusCode = 204
+            } elseif ($ours -and $what -eq 'POST /forget' -and $c.Request.ContentLength64 -gt 0 -and $c.Request.ContentLength64 -le 65536) {
+                # takes one entry out of its day file; the same reading of the lines as parseNotes on the page
+                $r = (New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd() | ConvertFrom-Json
+                $f = "$notes\$($r.day).md"; $gone = $false
+                if ("$($r.day)" -notmatch '\A\d{4}-\d\d-\d\d\z') { $c.Response.StatusCode = 400 } else {
+                    if (Test-Path -LiteralPath $f) {
+                        $lines = [IO.File]::ReadAllText($f) -split '\r?\n'; $left = New-Object Collections.Generic.List[string]
+                        for ($i = 0; $i -lt $lines.Count; $i++) {
+                            $end = $i; $entry = $null
+                            if (-not $gone -and $lines[$i].StartsWith('- ', 'Ordinal')) {
+                                $entry = $lines[$i].Substring(2)
+                                while ($end + 1 -lt $lines.Count -and $lines[$end + 1] -match '^\s+\S') { $end++; $entry += ' / ' + $lines[$end].Trim() }
+                            }
+                            if ($null -ne $entry -and [string]::Equals($entry, "$($r.entry)", 'Ordinal')) { $gone = $true; $i = $end } else { $left.Add($lines[$i]) }
+                        }
+                        if ($gone) { [IO.File]::WriteAllText("$f.new", ($left -join "`n")); Move-Item -Force -LiteralPath "$f.new" $f }
+                    }
+                    $c.Response.StatusCode = if ($gone) { 204 } else { 404 }
+                }
+            } elseif ($ours -and $what -eq 'POST /topics' -and $c.Request.ContentLength64 -gt 0 -and $c.Request.ContentLength64 -le 1048576) {
+                # the topic notes, as Obsidian files; a file without her mark belongs to the user and is never touched
+                $list = @((New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd() | ConvertFrom-Json | ForEach-Object { $_ })
+                $bad = @($list | Where-Object { "$($_.name)" -notmatch '\A[^\\/:*?"<>|\x00-\x1f.][^\\/:*?"<>|\x00-\x1f]{0,39}\z' -or "$($_.text)" -notmatch '\A---\ndorothy: auto\n---\n' })
+                if ($bad -or $list.Count -gt 40) { $c.Response.StatusCode = 400 } else {
+                    $null = New-Item -ItemType Directory -Force "$notes\topics"
+                    $hers = @(Get-ChildItem -LiteralPath "$notes\topics" -Filter *.md | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '\A---\r?\ndorothy: auto\r?\n---' })
+                    foreach ($t in $list) { $f = "$notes\topics\$($t.name).md"; if (-not (Test-Path -LiteralPath $f) -or $hers.FullName -contains $f) { [IO.File]::WriteAllText($f, "$($t.text)") } }
+                    $hers | Where-Object { @($list.name) -notcontains $_.BaseName } | Remove-Item -Confirm:$false
+                    $c.Response.StatusCode = 204
+                }
             } elseif ($ours -and $what -eq 'GET /talk') {
                 $text = if (Test-Path "$notes\talk\now.json") { [IO.File]::ReadAllText("$notes\talk\now.json") } else { '{}' }
                 $bytes = [Text.Encoding]::UTF8.GetBytes($text)
