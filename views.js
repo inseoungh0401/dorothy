@@ -40,6 +40,83 @@ function verseCommand(text, inCrisis = verses ? t => verses.pick(t).crisis : nul
 // ---- documents in D:\\Dorothy\\files
 const DOC = /서류|문서|파일|계약서|견적서|제안서|보고서|이력서|명세서|신청서|기획서|pdf|엑셀|워드|한글\s*파일/i, DOCDO = /검토|요약|읽어|확인|봐\s*줘|봐줘|살펴|틀린|오타|맞춤법|고칠|번역|정리|분석|설명|위험|문제|무슨|뭐라|얼마|언제|알려/;
 // "다음 버스는 몇 시에 있어", "10:14분 뒤엔 몇 시에 버스가 있어": about the route shown last
+// the user's own day: "나 내일 스케줄 뭐 있어". "다음 스케줄" alone is about the bus just talked of
+function agendaCommand(text) {
+  const t = text.toLowerCase().replace(/[\s.,!?]+$/, '');
+  if (/버스|기차|열차|지하철|전철|비행|배차|시간표|영화|경기|공연|방송|뮤즈|추가|넣어|잡아|등록|취소|지워|페이지|화면|(?:에서|부터).+(?:까지|가는)|\b(?:bus|train|flight|muse|add|page)\b/.test(t) || !/스케줄|스케쥴|일정|약속|캘린더|달력|\b(?:schedule|calendar|appointments?|agenda)\b/.test(t)) return null;
+  const mine = /(?:^|\s)(?:나|내|나의|제|우리)(?:\s|는|한테)|오늘|내일|모레|이번|주말|요일|\d\s*일|아침|오전|오후|저녁|캘린더|달력|약속|일정|\b(?:my|today|tomorrow|calendar|week)\b/.test(t);
+  return mine && /뭐|무슨|있|없|알려|보여|확인|읽어|말해|어때|어떻게|언제|몇|체크|\b(?:what|any|do i|tell|show|check|read)\b/.test(t) ? { type: 'agenda' } : null;
+}
+// services that can be named. Only the calendar can be used here; for the others she says so instead of pretending
+const SERVICES = { '노션|notion': 'Notion', '슬랙|slack': 'Slack', '스포티파이|spotify': 'Spotify', '드롭박스|dropbox': 'Dropbox', '아웃룩|outlook': 'Outlook', '옵시디언|obsidian': 'Obsidian', '구글\\s*드라이브|google drive': 'Google Drive', '카카오톡|카톡|kakaotalk': 'KakaoTalk', '왓츠앱|whatsapp': 'WhatsApp' };
+function linkCommand(text) {
+  const t = text.toLowerCase().replace(/[\s.,!?]+$/, '');
+  if (/뮤즈|muse/.test(t)) return null;
+  if (/(?:뭐|뭐가|무엇이?|어떤\s*(?:거|게|서비스)|서비스).*연결|연결.*(?:뭐|상태|목록|확인)|what.*connected/.test(t)) return { type: 'links' };
+  if (/(?:캘린더|달력|일정|스케줄|calendar).*(?:연결|connect|연동)|connect.*calendar/.test(t)) return { type: 'connect' };
+  const name = Object.keys(SERVICES).find(k => new RegExp(k).test(t));
+  return name && /연결|연동|확인|읽어|찾아|보여|뭐|틀어|재생|보내|connect|check|read|show|play/.test(t) && !/검색|뉴스|주가|주식|뭐야|차트/.test(t) ? { type: 'nolink', name: SERVICES[name] } : null;
+}
+// ---- the calendar file (iCalendar): which events fall between two moments
+const DAY = 864e5, WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+function zoneOffset(at, zone) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map(x => [x.type, +x.value]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(at / 6e4) * 6e4;
+  } catch { return -new Date(at).getTimezoneOffset() * 6e4; } // a zone name only Windows knows: taken as this computer's
+}
+// day is midnight UTC of the date on the wall, clock the time on the wall
+function momentOf(day, clock, zone) {
+  if (!zone) { const d = new Date(day); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, clock / 6e4).getTime(); }
+  if (zone === 'UTC') return day + clock;
+  const guess = day + clock, first = guess - zoneOffset(guess, zone); return guess - zoneOffset(first, zone);
+}
+function readCalendar(text) {
+  const stamp = (value, zone) => { const m = value.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)\d\d(Z)?)?/); return m && { day: Date.UTC(m[1], m[2] - 1, m[3]), clock: ((+m[4] || 0) * 60 + (+m[5] || 0)) * 6e4, whole: !m[4], zone: m[6] ? 'UTC' : m[4] ? zone : '' }; };
+  const events = text.replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1).map(part => {
+    const body = part.split('END:VEVENT')[0].replace(/BEGIN:VALARM[\s\S]*?END:VALARM/g, ''), all = key => [...body.matchAll(new RegExp('^' + key + '((?:;(?:"[^"\\n]*"|[^:"\\n])*)?):(.*?)\\r?$', 'gm'))].map(m => ({ zone: m[1].match(/TZID="?([^";:]+)/)?.[1] || '', value: m[2] }));
+    const time = key => { const x = all(key)[0]; return x && stamp(x.value, x.zone); }, start = time('DTSTART'), end = time('DTEND'), words = key => (all(key)[0]?.value || '').replace(/\\n/gi, ' ').replace(/\\(.)/g, '$1').trim(), at = x => momentOf(x.day, x.clock, x.zone);
+    if (!start || words('STATUS') === 'CANCELLED') return { gone: true, uid: words('UID'), instead: time('RECURRENCE-ID') && at(time('RECURRENCE-ID')) };
+    return { uid: words('UID'), title: words('SUMMARY') || '제목 없음', place: words('LOCATION'), ...start, long: end ? Math.max(0, at(end) - at(start)) : start.whole ? DAY : 0, rule: Object.fromEntries((all('RRULE')[0]?.value || '').split(';').filter(Boolean).map(x => x.split('='))), skip: new Set(all('EXDATE').flatMap(x => x.value.split(',').map(v => stamp(v, x.zone || start.zone)).filter(Boolean).map(at))), instead: time('RECURRENCE-ID') && at(time('RECURRENCE-ID')) };
+  });
+  for (const e of events) if (e.instead) events.find(m => !m.instead && !m.gone && m.uid === e.uid)?.skip.add(e.instead); // one moved or cancelled time of a repeating event
+  return events.filter(e => !e.gone);
+}
+// shortcut: BYSETPOS and hourly rules are left out, add them if a calendar other than Google's needs them
+function fallsOn(e, day) {
+  const r = e.rule, n = Math.round((day - e.day) / DAY); if (n < 0) return false; if (!r.FREQ) return n === 0;
+  if (r.UNTIL && (r.UNTIL.includes('T') ? momentOf(day, e.clock, e.zone) > Date.UTC(r.UNTIL.slice(0, 4), r.UNTIL.slice(4, 6) - 1, r.UNTIL.slice(6, 8), r.UNTIL.slice(9, 11), r.UNTIL.slice(11, 13), 59) : day > Date.UTC(r.UNTIL.slice(0, 4), r.UNTIL.slice(4, 6) - 1, r.UNTIL.slice(6, 8)))) return false;
+  const d = new Date(day), s = new Date(e.day), every = +r.INTERVAL || 1, date = d.getUTCDate(), last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(), months = (d.getUTCFullYear() - s.getUTCFullYear()) * 12 + d.getUTCMonth() - s.getUTCMonth();
+  const byDay = r.BYDAY?.split(','), onDay = !byDay || byDay.some(x => { const nth = parseInt(x) || 0; return x.slice(-2) === WEEKDAYS[d.getUTCDay()] && (!nth || nth === (nth > 0 ? Math.ceil(date / 7) : -Math.ceil((last - date + 1) / 7))); });
+  const onDate = r.BYMONTHDAY ? r.BYMONTHDAY.split(',').some(x => +x === date || +x === date - last - 1) : byDay ? onDay : date === s.getUTCDate(), monday = x => x - (new Date(x).getUTCDay() + 6) % 7 * DAY;
+  if (r.FREQ === 'DAILY') return n % every === 0 && onDay;
+  if (r.FREQ === 'WEEKLY') return Math.round((monday(day) - monday(e.day)) / DAY / 7) % every === 0 && (byDay ? onDay : n % 7 === 0);
+  if (r.FREQ === 'MONTHLY') return months % every === 0 && onDate;
+  return r.FREQ === 'YEARLY' && (d.getUTCFullYear() - s.getUTCFullYear()) % every === 0 && (r.BYMONTH ? r.BYMONTH.split(',').includes(String(d.getUTCMonth() + 1)) : d.getUTCMonth() === s.getUTCMonth()) && onDate;
+}
+function eventsBetween(events, from, to) {
+  const found = [], local = new Date(from), first = Date.UTC(local.getFullYear(), local.getMonth(), local.getDate());
+  for (const e of events) for (let day = first - DAY * (1 + Math.min(60, Math.ceil(e.long / DAY))); day <= first + to - from + DAY; day += DAY) {
+    if (!fallsOn(e, day)) continue;
+    const at = momentOf(day, e.clock, e.zone); if (at >= to || at + e.long <= from && at < from || e.skip.has(at)) continue;
+    if (e.rule.COUNT) { let n = 0; for (let x = e.day; x <= day; x += DAY) if (fallsOn(e, x)) n++; if (n > +e.rule.COUNT) continue; }
+    found.push({ at, end: at + e.long, whole: e.whole, title: e.title, place: e.place });
+  }
+  return found.sort((a, b) => a.at - b.at || b.whole - a.whole);
+}
+// "내일", "다음 주", "금요일", "1월 3일" -> how many days from today, how many days long, and its names
+function daysAsked(text, now) {
+  const t = text.toLowerCase(), wd = now.getDay(), toSunday = (7 - wd) % 7, next = /다음\s*주|next week/.test(t), day = (from, days, ko, en) => ({ from, days, ko, en });
+  const until = (y, m, d) => Math.round((Date.UTC(y, m, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / DAY), named = t.match(/([월화수목금토일])요일/), dated = t.match(/(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일(?!정)/);
+  if (named) { const i = '일월화수목금토'.indexOf(named[1]), n = next ? toSunday + (i || 7) : (i - wd + 7) % 7; return day(n, 1, (next ? '다음 주 ' : '') + named[0], 'on ' + ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][i] + (next ? ' next week' : '')); }
+  if (dated) { const m = dated[1] ? dated[1] - 1 : now.getMonth() + (+dated[2] < now.getDate() ? 1 : 0); let n = until(now.getFullYear(), m, +dated[2]); if (n < 0) n = until(now.getFullYear() + 1, m, +dated[2]); return day(n, 1, dated[0], 'on that day'); }
+  if (/주말|weekend/.test(t)) return day(next ? toSunday + 6 : wd ? 6 - wd : 0, wd || next ? 2 : 1, (next ? '다음 ' : '') + '주말', next ? 'next weekend' : 'this weekend');
+  if (next) return day(toSunday + 1, 7, '다음 주', 'next week');
+  if (/글피/.test(t)) return day(3, 1, '글피', 'in three days'); if (/모레|day after tomorrow/.test(t)) return day(2, 1, '모레', 'the day after tomorrow');
+  if (/내일|tomorrow/.test(t)) return day(1, 1, '내일', 'tomorrow'); if (/오늘|today/.test(t)) return day(0, 1, '오늘', 'today');
+  if (/이번\s*주|this week/.test(t)) return day(0, toSunday + 1, '이번 주', 'this week');
+  return day(0, 7, '앞으로 일주일', 'in the next seven days');
+}
 function timesCommand(text) {
   const t = text.toLowerCase().replace(/[\s.,!?]+$/, '');
   if (/(?:에서|부터).+(?:까지|가는|가려|로\s)|타이머|회의|약속|일정\s*(?:추가|넣)|뉴스|영화|막차|첫차|메일|뮤즈/.test(t) || !/버스|기차|열차|지하철|전철|차편|차는|차가|배차|시간표|스케줄|스케쥴|\b(?:bus|train|departures?)\b/.test(t)) return null;
@@ -224,6 +301,7 @@ const ACTIONS = `You choose what a voice assistant app does with what its user j
 ACTION news <topic, or nothing for top headlines>
 ACTION view <brain|system|local|daily|globe|stock|main> (stock = share prices and market news, brain = saved notes as a graph, system = computer load, local = neighbourhood, daily = schedule and memo, globe = 3D earth and satellites, also called 글로벌 or global page, main = home)
 ACTION map <place, or nothing> (also "go to <place>", "take me to <place>": showing a place, not directions)
+ACTION agenda (the user's own schedule, calendar or appointments; never buses or trains)
 ACTION brain (only when asked what the assistant remembers or learned about the user; when the user tells something about themselves it is CHAT)
 ACTION closemap (only if the user mentions the map)
 ACTION sat <satellite or group to show on the globe, such as 스타링크, GPS, 우주정거장>
@@ -242,7 +320,7 @@ ACTION todos (what is left to do)
 ACTION open <youtube|naver|google|gmail|netflix|instagram>
 ACTION youtube <what to play or find there>
 ACTION google <search words> (look it up on the web: reviews, the best or most famous places, prices, opening hours, events, results, new films or products, people in the news, anything that changes. Add the city on the map when it is about places and none was said. Never put private details in)
-ACTION muse (reading or checking mail or letters, calendar, meetings, or research that needs live information or several steps)
+ACTION muse (reading or checking mail or letters, or research that needs live information or several steps)
 ACTION tell <number, or nothing for all> (the content behind the headlines or search results just given, not their titles)
 ACTION guide <what to make or do> (a recipe, or steps for making, fixing or doing something)
 ACTION look (only when told that the camera is on: anything about what the user holds up, wears, points at or shows)
@@ -273,6 +351,7 @@ function actionOf(reply) {
   const what = m[1].toLowerCase(); let text = m[2].replace(/->/g, '→').replace(/[<>"`*]/g, '').replace(/^(nothing|none)$/i, '').trim().slice(0, 100);
   if (what === 'weather' || what === 'tomorrow') text = text.replace(/오늘|내일|지금|현재|여기|\b(today|tomorrow|now|here)\b/gi, '').trim(); // the place search knows a town called Todaya
   if (what === 'brain') return { type: 'brain' };
+  if (what === 'agenda') return { type: 'agenda' };
   if (what !== 'stock' && Object.hasOwn(VIEWS, what)) return { type: 'view', view: what };
   if (what === 'view') { const v = text.toLowerCase().replace(/^main$/, ''); return Object.hasOwn(VIEWS, v) ? { type: 'view', view: v } : null; }
   if (what === 'timer') { const seconds = Math.round(parseFloat(text) * 60); return seconds > 0 && seconds <= 86400 ? { type: 'timer', seconds, label: '' } : null; }
@@ -1039,6 +1118,7 @@ let docOpen = null, docWait = null; const docAllowed = new Set();
 function docAnswer(command) {
   const wait = docWait; docWait = null; if (!wait) return null;
   const t = command.trim().replace(/[\s.!?,]+$/, '');
+  if (wait.connect) return /^(?:아니|안\s*돼|하지\s*마|취소|됐어|나중에|괜찮아|no\b|cancel|later)/i.test(t) ? { type: 'say', reply: 'All right, Master. Say “connect my calendar” whenever you want it.' } : /^(?:응|어|네|예|그래|좋아|해|연결|부탁|yes|ok|okay|sure|please)/i.test(t) ? { type: 'connect' } : null;
   if (/^(?:아니(?:요|야|오)?|안\s*돼|하지\s*마|취소|됐어|no|cancel)$/i.test(t)) return { type: 'say', reply: 'All right. I did not send anything.' };
   if (wait.name) { if (!/^(?:응|어|네|예|그래|좋아|해|해\s*줘|보내|보내\s*줘|yes|ok|okay|sure)(?:\s|$)/i.test(t)) return null; docAllowed.add(wait.name); return { type: 'doc', text: wait.text, name: wait.name }; }
   const name = chooseDoc(wait.names, t); return name && !viewCommand(t) ? { type: 'doc', text: wait.text, name } : null;
@@ -1186,3 +1266,44 @@ async function tellBrain() {
   const said = await chat([{ role: 'system', content: PERSONA + ' Tell the user what you remember about them, from these notes only, in four to eight natural spoken English sentences: first what they told you themselves (기억), then what you noticed (배움), then how they want you to behave (실수 are corrections, each as “what you got wrong” → “what they said”). Leave out what makes no sense. Give the actual facts, never only how many there are. No lists, no symbols, no Korean.' }, { role: 'user', content: known.slice(-60).map(m => m.kind + ': ' + m.text.slice(0, 250)).join('\n') }], 0.3);
   return said || 'I could not put it into words just now, Master. The notes are on the screen.';
 }
+
+// ---- the calendar: read through its private address, which only the helper knows
+async function calendarText() {
+  const res = await fetch(HELPER + '/calendar', { signal: AbortSignal.timeout(20000) });
+  if (res.status === 404) return null; if (!res.ok) throw new Error('calendar ' + res.status);
+  return res.text();
+}
+async function agenda(text) {
+  const now = new Date(), asked = daysAsked(text, now), from = new Date(now.getFullYear(), now.getMonth(), now.getDate() + asked.from), to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + asked.from + asked.days);
+  let file; try { file = await calendarText(); } catch { return 'Your calendar is connected, Master, but I could not reach it just now. Please ask me again in a moment.'; }
+  const own = events.filter(e => { const at = new Date(e.day + 'T' + e.time); return !e.done && at >= from && at < to; }).map(e => ({ at: +new Date(e.day + 'T' + e.time), title: e.title }));
+  const list = [...(file === null ? [] : eventsBetween(readCalendar(file), +from, +to)), ...own].sort((a, b) => a.at - b.at), clock = e => e.whole ? '' : new Date(e.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (list.length) showDoc(asked.ko + ' 일정', file === null ? '도로시 안에 적어 둔 일정이에요' : '캘린더에서 읽었어요', list.map(e => new Date(Math.max(e.at, +from)).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }) + '  ' + (e.whole ? '하루 종일' : new Date(e.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })) + '  ' + e.title + (e.place ? ' (' + e.place + ')' : '')).join('\n'));
+  let spoken = '';
+  if (list.length) {
+    const first = list.slice(0, 6), names = first.map(e => e.title.slice(0, 100));
+    if (names.some(n => KOREAN.test(n))) {
+      const said = await chat([{ role: 'system', content: 'Translate each numbered calendar title into short natural English. Keep the numbers, one per line, nothing else.' }, { role: 'user', content: names.map((n, i) => i + 1 + '. ' + n).join('\n') }], 0).catch(() => '');
+      names.forEach((n, i) => { const line = said.match(new RegExp('^' + (i + 1) + '\\.\\s*(.+)$', 'm'))?.[1]; if (KOREAN.test(n)) names[i] = line && !KOREAN.test(line) ? line : 'something I cannot say in English'; });
+    }
+    spoken = 'Master, ' + asked.en + ' you have ' + plural(list.length, 'event') + ': ' + first.map((e, i) => names[i] + (asked.days > 1 ? ' on ' + new Date(Math.max(e.at, +from)).toLocaleDateString('en-US', { weekday: 'long' }) : '') + (e.whole ? ', all day' : ' at ' + clock(e))).join('; ') + '.' + (list.length > 6 ? ' The rest is on the screen.' : '');
+  }
+  if (file !== null) return spoken || 'You have nothing on your calendar ' + asked.en + ', Master.';
+  docWait = { connect: true };
+  return (spoken ? spoken + ' That is only my own list. ' : '') + 'Your calendar is not connected yet, Master. Shall I help you connect it?';
+}
+function openConnect() { $('linkurl').value = ''; $('linksaid').textContent = ''; $('linkdialog').showModal(); return 'The steps are on the screen, Master. Copy the private address of your calendar and paste it there.'; }
+async function tellLinks() {
+  const has = await fetch(HELPER + '/calendar', { signal: AbortSignal.timeout(20000) }).then(r => r.status !== 404, () => null);
+  showDoc('연결 상태', '지금 도로시가 쓸 수 있는 것이에요', ['날씨, 뉴스, 인터넷 검색: 연결됨', '지도, 길찾기, 대중교통, 위성: 연결됨', '카메라: ' + (sight ? '켜져 있음' : '꺼져 있음 (“눈 떠”라고 하면 켜져요)'), '서류: D:\\Dorothy\\files 폴더', '캘린더: ' + (has === null ? '확인하지 못함' : has ? '연결됨' : '연결 안 됨 (“캘린더 연결해 줘”)'), '메일: 뮤즈에게 부탁해요', Object.values(SERVICES).join(', ') + ': 아직 못 써요'].join('\n'));
+  if (has === false) docWait = { connect: true };
+  return 'Weather, news, search, maps and transit are working.' + (has ? ' Your calendar is connected too.' : has === false ? ' Your calendar is not connected yet, Master. Shall I help you connect it?' : ' I could not check your calendar.');
+}
+$('linkclose').onclick = () => $('linkdialog').close();
+$('linkform').onsubmit = async e => {
+  e.preventDefault(); const url = $('linkurl').value.trim().replace(/^webcal:/i, 'https:'); if (!url) return;
+  $('linksaid').textContent = '확인하는 중…';
+  try { await helperPost('/calendar', { url }); $('linkurl').value = ''; $('linksaid').textContent = '연결됐어요. “나 내일 스케줄 뭐 있어?”라고 물어보세요.'; }
+  catch (err) { $('linksaid').textContent = / 400$/.test(err.message) ? '캘린더의 비공개 주소가 아니에요. .ics로 끝나는 주소인지 봐 주세요.' : '이 주소로 캘린더를 읽지 못했어요. “비공개 주소”를 다시 복사해 주세요.'; }
+};
+$('linkoff').onclick = async () => { try { await helperPost('/calendar', { url: '' }); $('linksaid').textContent = '연결을 끊었어요.'; } catch { $('linksaid').textContent = '연결을 끊지 못했어요.'; } };

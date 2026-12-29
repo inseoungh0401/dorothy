@@ -5,6 +5,7 @@ New-Item -ItemType Directory -Force $notes, "$notes\inbox", "$notes\outbox", "$n
 $static = "$root\src\src\openjarvis\server\static"
 New-Item -ItemType Directory -Force $static | Out-Null
 foreach ($file in 'voice.html', 'views.js', 'views.css', 'land.js', 'leaflet.js', 'leaflet.css', 'satellites.json', 'exo2.woff2', 'jetbrains.woff2') { Copy-Item "$PSScriptRoot\$file" $static -Force }
+if (Test-Path "$PSScriptRoot\start-sound.mp3") { Copy-Item "$PSScriptRoot\start-sound.mp3" $static -Force }  # the opening sound, chosen by the user
 if (Test-Path "$PSScriptRoot\verses.js") { Copy-Item "$PSScriptRoot\verses.js", "$PSScriptRoot\verses-en.json" $static -Force }  # the private verse collection; everything else works without it
 
 $listener = New-Object Net.HttpListener
@@ -72,6 +73,15 @@ function Read-OwnVoice {
     $key = [regex]::Match($t, 'sk_[A-Za-z0-9]{20,}').Value; $id = [regex]::Match($t, '(?<![A-Za-z0-9_])[A-Za-z0-9]{20}(?![A-Za-z0-9_])').Value
     if ($key -and $id) { @{ key = $key; id = $id } }
 }
+$calendar = $null  # the calendar file and when it was fetched, kept five minutes
+function Get-CalendarFile($link) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = 'SilentlyContinue'
+    try { $got = Invoke-WebRequest -UseBasicParsing -TimeoutSec 12 -MaximumRedirection 0 $link -ErrorAction Stop } catch { throw 'the calendar could not be read' }  # its own message would print the address
+    $bytes = $got.RawContentStream.ToArray()
+    if (-not [Text.Encoding]::UTF8.GetString($bytes, 0, [Math]::Min(200, $bytes.Length)).Contains('BEGIN:VCALENDAR')) { throw 'not a calendar' }
+    , $bytes
+}
 $news = @{}  # search words -> time and text, kept ten minutes
 
 Start-Process "$root\tools\Ollama\ollama.exe" serve -WindowStyle Hidden
@@ -121,6 +131,24 @@ try {
                 [IO.File]::WriteAllText("$notes\talk\new.json", $text)
                 Move-Item -Force "$notes\talk\new.json" "$notes\talk\now.json"
                 $c.Response.StatusCode = 204
+            } elseif ($ours -and $what -eq 'GET /calendar') {
+                # the private address is a key: it stays in this file and is never sent to the page
+                $link = "$(Get-Content "$PSScriptRoot\calendar-key.txt" -Raw -ErrorAction SilentlyContinue)".Trim()
+                if (-not $link) { $c.Response.StatusCode = 404 } else {
+                    if (-not $calendar -or ((Get-Date) - $calendar.at).TotalMinutes -gt 5) { $calendar = @{ at = Get-Date; bytes = Get-CalendarFile $link } }
+                    $c.Response.StatusCode = 200
+                    $c.Response.ContentType = 'text/calendar; charset=utf-8'
+                    $c.Response.OutputStream.Write($calendar.bytes, 0, $calendar.bytes.Length)
+                }
+            } elseif ($ours -and $what -eq 'POST /calendar' -and $c.Request.ContentLength64 -gt 0 -and $c.Request.ContentLength64 -le 4096) {
+                $link = "$(((New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd() | ConvertFrom-Json).url)".Trim()
+                if (-not $link) { Remove-Item "$PSScriptRoot\calendar-key.txt" -ErrorAction SilentlyContinue; $calendar = $null; $c.Response.StatusCode = 204 }
+                elseif ($link -notmatch '^https://(calendar\.google\.com|outlook\.(live|office365|office)\.com|[a-z0-9-]+\.icloud\.com)/\S+$') { $c.Response.StatusCode = 400 }
+                else {
+                    $calendar = @{ at = Get-Date; bytes = Get-CalendarFile $link }  # saved only when it really is a calendar
+                    [IO.File]::WriteAllText("$PSScriptRoot\calendar-key.txt", $link)
+                    $c.Response.StatusCode = 204
+                }
             } elseif ($ours -and $what -eq 'POST /log' -and $c.Request.ContentLength64 -gt 0 -and $c.Request.ContentLength64 -le 65536) {
                 # one line for each thing asked: what was heard, understood and done
                 $text = (New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()

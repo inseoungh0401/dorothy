@@ -6,6 +6,7 @@ A voice assistant screen for Windows, built on [OpenJarvis](https://github.com/o
 - **Find**: weather, news and web search with sources, reading the articles themselves and not only their titles
 - **Go**: maps with nearby places, public transport directions and next departures, city transit status, satellites
 - **See**: a camera you can ask about, and teach what things are
+- **Plan**: your calendar, read through its private iCal address; it offers to connect one when there is none
 - **Do**: recipes and other steps, document review, stock charts, timers, to-dos, notes and routines
 - **Learn**: it keeps what you tell it and what you correct
 
@@ -16,13 +17,15 @@ A voice assistant screen for Windows, built on [OpenJarvis](https://github.com/o
 3. For the camera, install [Ollama](https://ollama.com) and run `ollama pull qwen3.5:2b`.
 4. Run `start-voice.cmd`. Notes are kept in `D:\Dorothy`; change `$notes` in `start-voice.ps1` to move them. Files to review go into `D:\Dorothy\files`.
 
-`node test.js` runs the tests. The code can also answer with Bible verses from a private collection (`verses.js`), which is not included; everything else works without it.
+A sound named `start-sound.mp3` in this folder plays when it wakes; none is included. `node test.js` runs the tests. The code can also answer with Bible verses from a private collection (`verses.js`), which is not included; everything else works without it.
 
 ## What leaves your computer
 
 - What you say goes to Chrome's speech recognition. Questions, with matching notes, go to the NVIDIA API. Without a key a local model answers.
 - Camera pictures stay on the computer and are not saved. A local model describes them in words, and those words go to the NVIDIA API.
 - A document's text goes to the NVIDIA API only after you say yes. Numbers that look like identity, card or account numbers are covered first.
+- The browser may ask for your location. It is rounded to about a kilometre and sent to Open-Meteo for the weather.
+- Your calendar address stays in `calendar-key.txt` here. Event titles go to the NVIDIA API to be said in English.
 - Notes, corrections, the last talk and a log of how each answer was made are plain files in `D:\Dorothy`.
 
 ## Data

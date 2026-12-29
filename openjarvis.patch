@@ -383,7 +383,7 @@ index df74cc0..3b79eb0 100644
 +            # The local voice screen needs live weather, its map and its stop listener.
 +            if request.url.path == "/voice.html":
 +                response.headers["Permissions-Policy"] = (
-+                    "camera=(self), microphone=(self), geolocation=()"
++                    "camera=(self), microphone=(self), geolocation=(self)"
 +                )
 +                response.headers["Content-Security-Policy"] += (
 +                    "; connect-src 'self' https://api.open-meteo.com "

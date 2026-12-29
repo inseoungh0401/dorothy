@@ -261,6 +261,7 @@
 <dialog id="citydialog" aria-label="도시 추가하고 지우기"><form id="cityform"><h2>내 도시</h2><ul id="citylist" class="scroll"></ul><label>도시 추가<span class="cityadd"><input type="text" id="cityname" maxlength="60" placeholder="예: 파리, 부산, 밴쿠버" autocomplete="off"><button class="accent">추가</button></span></label><small class="soft" id="citysaid" role="status"></small><div class="buttons"><button type="button" id="citydone">닫기</button></div></form></dialog>
 <dialog id="learndialog" aria-label="도로시가 배운 것"><h2>도로시가 배운 것</h2><ul id="learnlist" class="scroll"></ul><h2>아직 못 하는 것</h2><ul id="stumbles" class="scroll"></ul><small class="soft" id="learnsaid" role="status"></small><div class="buttons"><button type="button" class="chip" id="learnnow">오늘 대화 지금 정리</button><button type="button" class="chip" id="learnclose">닫기</button></div></dialog>
 <section class="panel" id="eyebox" aria-label="도로시의 눈" hidden><header><h2>도로시의 눈</h2><button type="button" class="chip" id="eyeclose">눈 감기</button></header><video id="eye" muted playsinline></video><small class="soft" id="eyesaid"></small></section>
+<dialog id="linkdialog" aria-label="캘린더 연결"><h2>캘린더 연결</h2><ol><li><a href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noopener">구글 캘린더 설정 열기 ↗</a> (컴퓨터에서만 돼요)</li><li>왼쪽 아래 “내 캘린더의 설정”에서 내 이름을 눌러요.</li><li>맨 아래로 내려가 “iCal 형식의 <b>비공개</b> 주소”를 복사해요.</li><li>아래에 붙여 넣고 연결을 눌러요.</li></ol><form id="linkform"><input type="password" id="linkurl" aria-label="캘린더 비공개 주소" placeholder="여기에 붙여넣기" autocomplete="off" required><button>연결</button></form><small id="linksaid" role="status"></small><small class="soft">이 주소는 열쇠와 같아서 이 컴퓨터에만 저장하고, 다른 사람에게 보이면 안 돼요. 도로시는 일정을 읽기만 해요. 영어로 말하려고 일정 제목은 엔비디아로 보내요.</small><div class="buttons"><button type="button" class="chip" id="linkoff">연결 끊기</button><button type="button" class="chip" id="linkclose">닫기</button></div></dialog>
 <dialog id="docdialog" aria-label="서류 검토"><h2 id="docname"></h2><small class="soft" id="docsaid"></small><div id="docresult" class="scroll" tabindex="0"></div><div class="buttons"><button type="button" class="chip" id="doccopy">복사</button><button type="button" class="chip" id="docclose">닫기</button></div></dialog>
 <dialog id="notedialog" aria-label="새 노트"><form id="noteform"><h2>새 노트</h2><label>내용<textarea id="notetext" maxlength="3000" required placeholder="[[다른 노트의 말]]을 넣으면 서로 연결돼요"></textarea></label><label class="check"><input type="checkbox" id="noteremember"> 도로시가 대답할 때 항상 기억하기</label><span id="notesaid" class="soft" role="status"></span><div class="buttons"><button type="button" id="notecancel">취소</button><button class="accent">저장</button></div></form></dialog>
 <div id="maptime"><button class="chip" id="mapfold" aria-expanded="true" aria-label="시간표 접기" title="접기">－</button><b id="mapname"></b><span id="mapclock"></span><small id="mapday"></small><small id="mapsky" class="sky"></small><small id="mapsaid" class="green" role="status"></small><ol id="mapsteps"></ol><button class="chip" id="mapadd"></button></div>
@@ -404,7 +405,7 @@ const isStray = text => /^[가-힣]{2}[\s.,!?]*$/.test(text); // "큐어": a wor
 const isScrap = text => /^[가-힣][\s.,!?]*$/.test(text) && !/^[응어네예왜뭐]/.test(text);
 function leansOn(text, local, place) {
   if (local?.type === 'map' && local.place && !/거기|그\s?곳/.test(text)) return false;
-  if (['verse', 'doc', 'brain', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
+  if (['verse', 'doc', 'brain', 'agenda', 'links', 'connect', 'nolink', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
   return (!local || local.type === 'say') && place === null || /^(?:그럼|그러면|그래서|그리고|근데|그런데|아니)(?=[\s,])|거기|그거|그건|그것|그곳|그때|(?:^|\s)그\s|이거|이건|말고|다른|(?:^|\s)(?:또|더)\s|뒤엔|다음|이후|방금|아까|(?:은|는|도)[\s?.!]*$/.test(text);
 }
 const isCorrection = text => text.trim().length > 5 && !/괜찮|됐어|필요\s*없/.test(text) && /^(?:아니|아냐|아니야|아니지|no)(?=[\s,.!아]|$)|그게\s*아니|그거\s*말고|틀렸|잘못\s*(?:알|말|했|들)|내\s*말은|\b(?:that'?s|you'?re|that is) (?:wrong|not)\b|\bi (?:meant|said)\b/i.test(text.trim());
@@ -696,11 +697,11 @@ async function forecast(place) {
   return { name, latitude: spot.latitude, longitude: spot.longitude, ...w };
 }
 
+const sky = c => c === 0 ? 'clear' : c <= 3 ? 'cloudy' : c <= 48 ? 'foggy' : c <= 67 ? 'rainy' : c <= 77 ? 'snowy' : c <= 82 ? 'showery' : c <= 86 ? 'snowy' : 'stormy';
 async function weather(place, tomorrow) {
   const w = await forecast(place || here);
   if (!w) return 'I could not find that area.';
   focusEarth(w.name, w.latitude, w.longitude);
-  const sky = c => c === 0 ? 'clear' : c <= 3 ? 'cloudy' : c <= 48 ? 'foggy' : c <= 67 ? 'rainy' : c <= 77 ? 'snowy' : c <= 82 ? 'showery' : c <= 86 ? 'snowy' : 'stormy';
   const d = w.daily, i = tomorrow ? 1 : 0, r = Math.round;
   const day = `a low of ${r(d.temperature_2m_min[i])} and a high of ${r(d.temperature_2m_max[i])} degrees, with a ${d.precipitation_probability_max[i]} percent chance of rain.`;
   if (tomorrow) return `Tomorrow in ${w.name} will be ${sky(d.weather_code[1])}, with ${day}`;
@@ -708,15 +709,27 @@ async function weather(place, tomorrow) {
   return `${w.name} is currently ${sky(c.weather_code)} at ${r(c.temperature_2m)} degrees.${clock} Today has ${day}`;
 }
 
+// the user's own opening sound, start-sound.mp3 beside this page; silent without it. The sphere opens at its loudest moment
+const openingFile = fetch('/start-sound.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+async function openingSound() {
+  const file = await openingFile; if (!file) return 0.9;
+  const a = new AudioContext(), sound = await a.decodeAudioData(file.slice(0)), d = sound.getChannelData(0), part = Math.round(sound.sampleRate / 20); let top = 0, at = 0;
+  for (let i = 0; i < d.length; i += part) { let sum = 0; for (let j = i; j < Math.min(d.length, i + part); j++) sum += d[j] * d[j]; if (sum > top) { top = sum; at = i / sound.sampleRate; } }
+  const play = a.createBufferSource(); play.buffer = sound; play.connect(a.destination); play.onended = () => a.close(); play.start();
+  return Math.min(3, Math.max(0.9, at));
+}
 $('start').onclick = async () => {
+  const until = openingSound().catch(() => 0.9).then(s => new Promise(r => setTimeout(r, s * 1000)));
   $('start').disabled = true; $('startsays').textContent = '켜는 중…';
   // the cards open even when the microphone fails: everything but her ears still works
   document.body.classList.add('waking');
-  try { await Promise.all([wakeUp(), new Promise(r => setTimeout(r, 900))]); } finally {
+  const found = Promise.race([locate(), new Promise(r => setTimeout(r, 8000))]); // the user may still be reading the question about it
+  try { await Promise.all([wakeUp(), until]); } finally {
     document.body.classList.remove('waking'); kick = 1;
     $('start').disabled = false; $('startsays').textContent = '눌러서 시작하기';
     if (document.body.classList.contains('cold')) { document.body.classList.replace('cold', 'opening'); setTimeout(() => document.body.classList.remove('opening'), 2200); } // left on, it would play again after every page
   }
+  if (mode === 'wake') await hello(found);
 };
 async function wakeUp() {
   // only one tab may listen, or every open tab answers at once
@@ -992,6 +1005,10 @@ async function run(c) {
   if (c.type === 'route') return showRoute(c);
   if (c.type === 'times') return routeTimes(c);
   if (c.type === 'brain') return tellBrain();
+  if (c.type === 'agenda') return agenda(c.request || '');
+  if (c.type === 'connect') return openConnect();
+  if (c.type === 'links') return tellLinks();
+  if (c.type === 'nolink') return c.name + ' is not connected, Master, and I am afraid I cannot use it yet.';
   if (c.type === 'tell') return tell(c);
   if (c.type === 'guide') return guide({ text: c.request || c.text });
   if (c.type === 'eye') { if (!c.on) { closeEye(); return 'My eyes are closed.'; } return await openEye() || 'My eyes are open. Show me something.'; }
@@ -1059,11 +1076,11 @@ const keepTalk = () => helperPost('/talk', { time: Date.now(), turns: history.sl
 async function inContext(text) {
   const old = history.length < 3 || Date.now() - lastTime > 7200000;
   if (old && KOREAN.test(text) || docWait || doubted || museNext || MAIL.test(text) || SECRET.test(text) || museRequest(text) || isFiller(text)) return text;
-  const plain = openWord(text), local = verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  const plain = openWord(text), local = verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || linkCommand(text) || agendaCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   if (!leansOn(text, local, weatherPlace(text))) return text;
   $('status').textContent = '앞 이야기와 이어 보는 중';
   const talk = old ? '(none)' : history.slice(1).slice(-6).map(h => (h.role === 'user' ? 'User: ' : 'Assistant: ') + h.content.slice(0, 400)).join('\n');
-  const reply = await Promise.race([new Promise(r => setTimeout(r, 5000, '')), chat([{ role: 'system', content: 'A user talks to a voice assistant in Korean. Rewrite the new message as one short, natural, complete Korean request that is clear without the conversation. Always replace 거기, 거기서, 그거, 그것, 그 사람, 그 회사 and the like with the actual name; "거기" after a route is where the route ends. For "X는?" ask about X what was asked before about the other thing. Keep the meaning; add nothing the user did not mean, and never answer it. If its words make no sense, output it unchanged and never guess. A single word is only a request when it is a place, company or thing of the same kind as what was just asked about; any other single word stays unchanged, without 보여 줘 added. If it starts a new subject, is already complete, or is thanks or small talk, output it unchanged. A message in English is a request too, spoken with a Korean accent: write it in Korean, with what was most likely meant. Output only that one line. A complaint that the last thing did not happen is a request to do it again.\nAfter "글로벌 페이지": "it is not open, you are not done" -> 글로벌 페이지 열어 줘\nExamples in English: "show me the Nvidia chart" -> 엔비디아 주식 차트 보여 줘; "how can I get to Hamilton from Toronto" -> 토론토에서 해밀턴으로 가려면 어떻게 가\nExamples:\nRoute 서울 -> 부산. "그럼 버스는?" -> 서울에서 부산 가는 버스는 몇 시에 있어\nRoute 서울 -> 부산. "거기 날씨는 어때" -> 부산 날씨 어때\nRoute 서울 -> 부산. "거기서 다시 돌아오려면?" -> 부산에서 서울로 가려면 어떻게 가\nRoute 서울 -> 부산. "거기 맛집은?" -> 부산 맛집 찾아 줘\nAfter a chart of 엔비디아: "애플은?" -> 애플 주식 차트 보여 줘\nAfter "skt 주식 알려 줘" opened a new window: "아니 이 페이지에서" -> 이 페이지에서 skt 주식 보여 줘\nAfter talking about the president of 삼성전자: "몇 살이야?" -> 삼성전자 회장은 몇 살이야\nAfter the weather: "심심하다" -> 심심하다' }, { role: 'user', content: (routeNow ? 'Route: ' + routeNow.names.join(' -> ') + '\n' : '') + 'Conversation:\n' + talk + '\n\nNew message: ' + text }], 0).catch(() => '')]);
+  const reply = await Promise.race([new Promise(r => setTimeout(r, 5000, '')), chat([{ role: 'system', content: 'A user talks to a voice assistant in Korean. Rewrite the new message as one short, natural, complete Korean request that is clear without the conversation. Always replace 거기, 거기서, 그거, 그것, 그 사람, 그 회사 and the like with the actual name; "거기" after a route is where the route ends. For "X는?" ask about X what was asked before about the other thing. Keep the meaning; add nothing the user did not mean, and never answer it. If its words make no sense, output it unchanged and never guess. A single word is only a request when it is a place, company or thing of the same kind as what was just asked about; any other single word stays unchanged, without 보여 줘 added. If it starts a new subject, is already complete, or is thanks or small talk, output it unchanged. A message in English is a request too, spoken with a Korean accent: write it in Korean, with what was most likely meant. Output only that one line. A complaint that the last thing did not happen is a request to do it again.\nAfter "글로벌 페이지": "it is not open, you are not done" -> 글로벌 페이지 열어 줘\nExamples in English: "show me the Nvidia chart" -> 엔비디아 주식 차트 보여 줘; "how can I get to Hamilton from Toronto" -> 토론토에서 해밀턴으로 가려면 어떻게 가\nAlways continue the very last question, not an older one.\nExamples:\nLast question 나 내일 스케줄 뭐 있어, after older talk of a bus. "그럼 모레는?" -> 나 모레 스케줄 뭐 있어\nRoute 서울 -> 부산. "그럼 버스는?" -> 서울에서 부산 가는 버스는 몇 시에 있어\nRoute 서울 -> 부산. "거기 날씨는 어때" -> 부산 날씨 어때\nRoute 서울 -> 부산. "거기서 다시 돌아오려면?" -> 부산에서 서울로 가려면 어떻게 가\nRoute 서울 -> 부산. "거기 맛집은?" -> 부산 맛집 찾아 줘\nAfter a chart of 엔비디아: "애플은?" -> 애플 주식 차트 보여 줘\nAfter "skt 주식 알려 줘" opened a new window: "아니 이 페이지에서" -> 이 페이지에서 skt 주식 보여 줘\nAfter talking about the president of 삼성전자: "몇 살이야?" -> 삼성전자 회장은 몇 살이야\nAfter the weather: "심심하다" -> 심심하다' }, { role: 'user', content: (routeNow ? 'Route: ' + routeNow.names.join(' -> ') + '\n' : '') + 'Conversation:\n' + talk + '\n\nNew message: ' + text }], 0).catch(() => '')]);
   const line = reply.split('\n')[0].replace(/^["“'\s]+|["”'\s]+$/g, '').replace(/^.*->\s*/, '');
   if (isStray(text)) { const p = openWord(line), t = (viewCommand(p) || localCommand(p, mapOpen || view === 'globe'))?.type; if (!(t === 'map' || t === 'route' || t === 'stock' || weatherPlace(line) !== null)) return text; }
   return line && line.length <= 120 && (KOREAN.test(line) || !KOREAN.test(text)) ? line : text;
@@ -1074,7 +1091,7 @@ let spokenWords = '';
 let trail = {};
 function keepTrail(more) {
   const t = { ...trail, ...more }, kind = t.action?.type; trail = {};
-  const hidden = ['verse', 'doc'].includes(kind) || docOpen || docWait || [t.heard, t.chrome, t.whisper, t.understood].some(x => x && (MAIL.test(x) || SECRET.test(x)));
+  const hidden = ['verse', 'doc'].includes(kind) || docOpen || docWait?.name || docWait?.names || [t.heard, t.chrome, t.whisper, t.understood].some(x => x && (MAIL.test(x) || SECRET.test(x)));
   helperPost('/log', { at: new Date().toLocaleTimeString('en-GB'), ...(hidden ? { hidden: true, kind, error: !!t.error } : t) }).catch(err => console.warn('log', err));
 }
 async function ask(said) {
@@ -1089,7 +1106,7 @@ async function ask(said) {
   $('sources').replaceChildren();
   const doubt = doubted, soon = asked - lastTime < 180000, plain = openWord(command); doubted = null; lastTime = asked;
   const place = weatherPlace(command);
-  let local = verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  let local = verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || linkCommand(command) || agendaCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   // asked twice in three minutes: something was wrong with the answer. Timers and the like are simply wanted twice, and a failed try is a retry.
   const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
   const fixing = doubt && !twice && local?.type !== 'verse' && (isCorrection(command) || !local && place === null);
@@ -1097,7 +1114,7 @@ async function ask(said) {
   if (twice && !doubt) { doubted = { asked: before, answered }; asking = 'You asked me that twice. Was my answer wrong? Tell me what you wanted instead.'; }
   else if (doubt && /^(?:아니(?:야|요|에요|오)?|아냐|괜찮아요?|됐어요?|맞아요?|no|it'?s fine)[\s.!]*$/i.test(command)) asking = 'Good. Then I will leave it as it is.';
   else if (doubt && /^(?:응|어|네|예|그래|틀렸어요?|응 틀렸어|네 틀렸어요|yes|wrong)[\s.!]*$/i.test(command)) { doubted = doubt; asking = 'I am sorry. What did you want instead?'; }
-  if (!(local?.type === 'map' && local.place) && !['view', 'verse', 'brain', 'guide', 'tell', 'eye', 'look', 'times', 'route'].includes(local?.type) && (twice || fixing && !(doubt.unclear && local) || ruleFailed(command, memories(notes).filter(m => m.kind === '실수').map(m => m.text)))) local = null;
+  if (!(local?.type === 'map' && local.place) && !['view', 'verse', 'brain', 'agenda', 'links', 'connect', 'nolink', 'guide', 'tell', 'eye', 'look', 'times', 'route'].includes(local?.type) && (twice || fixing && !(doubt.unclear && local) || ruleFailed(command, memories(notes).filter(m => m.kind === '실수').map(m => m.text)))) local = null;
   // it only recognised the word "open": let the model work out what was meant, and keep this answer in reserve
   const unsure = local?.type === 'say' && local.reply.startsWith('I can open') ? local.reply : '';
   if (unsure) local = null;
@@ -1143,7 +1160,7 @@ async function ask(said) {
   // one conversation, whichever way it was answered; verses, documents and mail stay out of what the AI is sent
   if (local?.type === 'fresh') keepTalk();
   else if (!asking && !['verse', 'doc'].includes(local?.type) && !(named || awaited || forMuse(command, local) || MAIL.test(command) || SECRET.test(command))) { history.push({ role: 'user', content: command }, { role: 'assistant', content: reply }); keepTalk(); }
-  if (!['doc', 'guide', 'tell'].includes(did) && !(guiding && (!did || ['timer', 'cancel', 'todo', 'todos', 'fact', 'memo', 'look', 'eye', 'unclear'].includes(did)))) $('docdialog').close();
+  if (!['doc', 'guide', 'tell', 'agenda', 'links'].includes(did) && !(guiding && (!did || ['timer', 'cancel', 'todo', 'todos', 'fact', 'memo', 'look', 'eye', 'unclear'].includes(did)))) $('docdialog').close();
   $('text').textContent = reply; lastReply = reply;
   lastType = asking ? '' : local?.type || '';
   if (fixing && !asking && reply !== UNCLEAR) learnMistake(doubt.asked, doubt.answered, command).catch(err => console.warn('lesson', err));
@@ -1151,9 +1168,18 @@ async function ask(said) {
   $('lag').textContent = ((Date.now() - asked) / 1000).toFixed(1) + '초';
   $('turns').textContent = ++turns;
   keepTrail({ heard: said, understood: command, by: asking ? 'asked back' : local ? 'rule' : trail.picked ? 'model' : 'other', from, to: mapOpen ? 'map ' + here.name : view || 'main', reply: reply.slice(0, 600), seconds: (Date.now() - began) / 1000, action: trail.action || (local && { type: local.type }) });
-  if (!['notes', 'fact', 'verse'].includes(local?.type)) note('나', said, local?.type === 'doc' ? '서류 이야기는 기록하지 않아요' : reply).catch(err => { $('notelist').textContent = '기록을 저장하지 못했어요 (' + err.message + ')'; });
+  if (!['notes', 'fact', 'verse'].includes(local?.type)) note('나', said, local?.type === 'doc' ? '서류 이야기는 기록하지 않아요' : did === 'agenda' ? '일정 내용은 기록하지 않아요' : reply).catch(err => { $('notelist').textContent = '기록을 저장하지 못했어요 (' + err.message + ')'; });
   if (local?.type === 'verse') await speak(verseAloud(reply, versesEnglish)); else await speak(reply);
   setMode('command');
+}
+
+async function hello(found) {
+  setMode('busy'); await Promise.all([found, new Promise(r => setTimeout(r, 1300))]); // after the opening sound
+  const w = await Promise.race([forecast(basePlace()), new Promise(r => setTimeout(r, 4000))]).catch(() => null), t = w && Math.round(w.current.temperature_2m);
+  const line = 'Hello, Master. It is ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + (w ? ', and the weather in ' + w.name + ' is ' + sky(w.current.weather_code) + ', ' + (t < 0 ? 'minus ' : '') + Math.abs(t) + ' degrees.' : '.') + ' How may I help you?';
+  $('text').textContent = line;
+  await speak(line).catch(err => console.warn('hello', err));
+  setMode('command'); deadline = Date.now() + 60000; // the first question needs no "도로시"
 }
 
 async function greet() {
@@ -2086,7 +2112,17 @@ const refreshTemp = (asked = here) => forecast(asked).then(w => {
 }).catch(() => { $('tomorrow').textContent = '날씨를 불러오지 못했어요'; });
 // one list for the first screen, the local screen and the globe; the chosen place comes back when the map is closed
 let cities = load('cities', MYPLACES); if (!Array.isArray(cities) || !cities.length) cities = MYPLACES;
-const basePlace = () => cities.find(p => p.name === load('here', '서울')) || cities[0], hasCity = p => cities.some(c => c.name === p.name);
+// where the computer is, asked from the browser at the start; choosing a city by hand puts this aside
+let located = null;
+async function locate() {
+  const at = await new Promise((got, no) => navigator.geolocation.getCurrentPosition(p => got(p.coords), no, { timeout: 6000, maximumAge: 600000 })).catch(() => null);
+  if (!at) return;
+  const far = c => Math.hypot(c.latitude - at.latitude, (c.longitude - at.longitude) * Math.cos(at.latitude * Math.PI / 180)) * 111, near = [...MYPLACES, ...cities].sort((a, b) => far(a) - far(b))[0];
+  // about a kilometre is close enough for the weather, and no more than that is sent
+  located = far(near) < 40 ? near : { name: '지금 위치', english: 'your area', latitude: +at.latitude.toFixed(2), longitude: +at.longitude.toFixed(2) };
+  if (!mapOpen) setHere(located);
+}
+const basePlace = () => located || cities.find(p => p.name === load('here', '서울')) || cities[0], hasCity = p => cities.some(c => c.name === p.name);
 let here = basePlace(), citiesChanged = () => {};
 const cityLabel = p => p.name;
 function showCities() {
@@ -2137,7 +2173,7 @@ function showTimes() {
   const t = localTime(here.timezone || 'Asia/Seoul');
   $('heretime').textContent = t.time; $('mapname').textContent = here.name + (abroad(here) ? ' · ' + here.country : ''); $('mapclock').textContent = t.time; $('mapday').textContent = t.day + ' · ' + t.gap;
 }
-$('herepick').onchange = () => { if ($('herepick').value === '*') { $('herepick').value = here.name; return editCities(); } const p = cities.find(o => o.name === $('herepick').value) || here; save('here', p.name); setHere(p); if (mapOpen) openMap(''); };
+$('herepick').onchange = () => { if ($('herepick').value === '*') { $('herepick').value = here.name; return editCities(); } const p = cities.find(o => o.name === $('herepick').value) || here; located = null; save('here', p.name); setHere(p); if (mapOpen) openMap(''); };
 setInterval(showTimes, 1000);
 setHere(here); setInterval(() => refreshTemp(), 600000);
 </script>
