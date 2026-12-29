@@ -724,14 +724,16 @@ $('start').onclick = async () => {
   $('start').disabled = true; $('startsays').textContent = '켜는 중…';
   // the cards open even when the microphone fails: everything but her ears still works
   document.body.classList.add('waking');
-  const found = Promise.race([locate(), new Promise(r => setTimeout(r, 8000))]); // the user may still be reading the question about it
+  // the place of last time will do when the new one takes long; the first time the user may still be reading the question about it
+  const line = Promise.race([locate(), new Promise(r => setTimeout(r, located ? 700 : 8000))]).then(greeting);
   try { await Promise.all([wakeUp(), new Promise(r => setTimeout(r, 900))]); } finally {
     document.body.classList.remove('waking'); kick = 1;
     $('start').disabled = false; $('startsays').textContent = '눌러서 시작하기';
     if (document.body.classList.contains('cold')) { document.body.classList.replace('cold', 'opening'); setTimeout(() => document.body.classList.remove('opening'), 2200); } // left on, it would play again after every page
   }
-  if (mode === 'wake') await hello(found);
+  if (mode === 'wake') await hello(line);
 };
+const modelsReady = api('/v1/models').catch(() => null); // asked while the page opens: it can take two seconds
 async function wakeUp() {
   // only one tab may listen, or every open tab answers at once
   const only = await new Promise(got => navigator.locks.request('jarvis', { ifAvailable: true }, lock => {
@@ -760,10 +762,9 @@ async function wakeUp() {
     mic.connect(analyser);
     node.connect(ctx.destination);
     step = '서버';
-    model = (await api('/v1/models')).data[0].id;
+    model = (await modelsReady || await api('/v1/models')).data[0].id;
     notesReady.then(learnPastDays);
     $('status').textContent = '목소리 준비 중';
-    await synthesize('Yes, Master?').catch(() => {});
     rec = makeRecognizer();
     setTimeout(() => writeDown(0), 1500); // the transcriber takes a while the first time
     $('start').hidden = true;
@@ -1174,11 +1175,13 @@ async function ask(said) {
   setMode('command');
 }
 
-async function hello(found) {
-  setMode('busy'); await Promise.all([found, new Promise(r => setTimeout(r, 1300))]); // after the opening sound
-  const w = await Promise.race([forecast(basePlace()), new Promise(r => setTimeout(r, 4000))]).catch(() => null), t = w && Math.round(w.current.temperature_2m);
-  const line = 'Hello, Master. It is ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + (w ? ', and the weather in ' + w.name + ' is ' + sky(w.current.weather_code) + ', ' + (t < 0 ? 'minus ' : '') + Math.abs(t) + ' degrees.' : '.') + ' How may I help you?';
-  $('text').textContent = line;
+async function greeting() {
+  const w = await Promise.race([forecast(basePlace()), new Promise(r => setTimeout(r, 3000))]).catch(() => null), t = w && Math.round(w.current.temperature_2m);
+  return 'Hello, Master. It is ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + (w ? ', and the weather in ' + w.name + ' is ' + sky(w.current.weather_code) + ', ' + (t < 0 ? 'minus ' : '') + Math.abs(t) + ' degrees.' : '.') + ' How may I help you?';
+}
+async function hello(ready) {
+  setMode('busy');
+  const line = $('text').textContent = await ready;
   await speak(line).catch(err => console.warn('hello', err));
   setMode('command'); deadline = Date.now() + 60000; // the first question needs no "도로시"
 }
@@ -1201,7 +1204,7 @@ async function shutdown() {
 }
 
 // CPU synthesis is slower than speech, so replies that never change are made once and kept
-const FIXED = ['Yes, Master?', 'I am not sure what you mean, Master. Could you explain it once more?', 'I sent that to Muse. I will read you the answer when it comes.', 'I will remember that.', 'Done.', 'Here is the map.', 'Map closed.', 'Opening it now.', 'Timer started.', 'Added to your list.', 'Time is up!', 'Time is up! Please check the screen.', 'All timers are cancelled.', 'Your list is all clear!', 'Goodbye and good night, Master.'];
+const FIXED = ['Hello, Master.', 'How may I help you?', 'Yes, Master?', 'I am not sure what you mean, Master. Could you explain it once more?', 'I sent that to Muse. I will read you the answer when it comes.', 'I will remember that.', 'Done.', 'Here is the map.', 'Map closed.', 'Opening it now.', 'Timer started.', 'Added to your list.', 'Time is up!', 'Time is up! Please check the screen.', 'All timers are cancelled.', 'Your list is all clear!', 'Goodbye and good night, Master.'];
 let ownVoice = '', ownVoiceError = '', playing = null, hush = false;
 const KOREAN = /[가-힣]/;
 // asked again at every start, so a key saved later is picked up
@@ -2114,14 +2117,14 @@ const refreshTemp = (asked = here) => forecast(asked).then(w => {
 // one list for the first screen, the local screen and the globe; the chosen place comes back when the map is closed
 let cities = load('cities', MYPLACES); if (!Array.isArray(cities) || !cities.length) cities = MYPLACES;
 // where the computer is, asked from the browser at the start; choosing a city by hand puts this aside
-let located = null;
+let located = load('spot', null);
 async function locate() {
   const at = await new Promise((got, no) => navigator.geolocation.getCurrentPosition(p => got(p.coords), no, { timeout: 6000, maximumAge: 600000 })).catch(() => null);
   if (!at) return;
   const far = c => Math.hypot(c.latitude - at.latitude, (c.longitude - at.longitude) * Math.cos(at.latitude * Math.PI / 180)) * 111, near = [...MYPLACES, ...cities].sort((a, b) => far(a) - far(b))[0];
   // about a kilometre is close enough for the weather, and no more than that is sent
   located = far(near) < 40 ? near : { name: '지금 위치', english: 'your area', latitude: +at.latitude.toFixed(2), longitude: +at.longitude.toFixed(2) };
-  if (!mapOpen) setHere(located);
+  save('spot', located); if (!mapOpen) setHere(located);
 }
 const basePlace = () => located || cities.find(p => p.name === load('here', '서울')) || cities[0], hasCity = p => cities.some(c => c.name === p.name);
 let here = basePlace(), citiesChanged = () => {};
@@ -2174,7 +2177,7 @@ function showTimes() {
   const t = localTime(here.timezone || 'Asia/Seoul');
   $('heretime').textContent = t.time; $('mapname').textContent = here.name + (abroad(here) ? ' · ' + here.country : ''); $('mapclock').textContent = t.time; $('mapday').textContent = t.day + ' · ' + t.gap;
 }
-$('herepick').onchange = () => { if ($('herepick').value === '*') { $('herepick').value = here.name; return editCities(); } const p = cities.find(o => o.name === $('herepick').value) || here; located = null; save('here', p.name); setHere(p); if (mapOpen) openMap(''); };
+$('herepick').onchange = () => { if ($('herepick').value === '*') { $('herepick').value = here.name; return editCities(); } const p = cities.find(o => o.name === $('herepick').value) || here; located = null; save('spot', null); save('here', p.name); setHere(p); if (mapOpen) openMap(''); };
 setInterval(showTimes, 1000);
 setHere(here); setInterval(() => refreshTemp(), 600000);
 </script>
