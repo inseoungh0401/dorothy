@@ -1085,6 +1085,11 @@ async function run(c) {
   if (c.type === 'fresh') { history.length = 1; routeNow = null; lastAsked = ''; return 'All right, a fresh start. What shall we talk about?'; }
   if (c.type === 'stock') {
     // the Korean exchange does not let its prices into the free chart, and prices found by searching are often old: give the news and the link, never a number
+    // a name in Korean letters may still be a foreign company: only what is on neither list is asked
+    if (c.korean && !Object.keys(KOREA).some(k => k.toLowerCase() === c.korean.toLowerCase().replace(/\s/g, ''))) {
+      const where = await chat([{ role: 'system', content: 'You are given a company name written in Korean. If its main listing is on an American exchange, output only its TradingView symbol, such as NASDAQ:INTC or NYSE:KO. If it is a Korean company, or you are not sure, output only KOREA.' }, { role: 'user', content: c.korean }], 0).catch(() => '');
+      const found = where.trim().match(/^(?:NASDAQ|NYSE|AMEX):[A-Z.]{1,6}$/); if (found) { showView('stock'); showChart(found[0]); return 'Here is the chart.'; }
+    }
     if (c.korean) { showView('stock'); news($('snews'), c.korean + ' 주가', 12); showSources([{ title: c.korean + ' 차트 보기', url: koreaStock(c.korean) }]); return 'I cannot show live Korean prices here yet, so I will not guess one. The latest news about it is on the screen, and the chart is one click away.'; }
     showView('stock'); showChart(c.symbol); return 'Here is the chart.';
   }

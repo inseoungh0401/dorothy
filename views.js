@@ -5,6 +5,9 @@ const topicOf = text => text.split(/\s+/).filter(w => !/^(오늘의?|지금|현�
 // said on its own, such a word asks for nothing new
 const isFiller = text => /^(please|ok|okay|yes|yeah|no|thanks?|thank you|hello|hi|you|uh|um|네|예|응|어|아니요?|그래|고마워요?|안녕(하세요)?|부탁해)[\s.,!?]*$/i.test(text.trim());
 const USA = { 애플: 'NASDAQ:AAPL', 엔비디아: 'NASDAQ:NVDA', 테슬라: 'NASDAQ:TSLA', 마이크로소프트: 'NASDAQ:MSFT', 구글: 'NASDAQ:GOOGL', 아마존: 'NASDAQ:AMZN', 메타: 'NASDAQ:META', 넷플릭스: 'NASDAQ:NFLX' };
+// more American shares people name in Korean; these have no button
+const ABROAD = Object.fromEntries('인텔 NASDAQ:INTC,에이엠디 NASDAQ:AMD,amd NASDAQ:AMD,브로드컴 NASDAQ:AVGO,퀄컴 NASDAQ:QCOM,마이크론 NASDAQ:MU,팔란티어 NASDAQ:PLTR,코카콜라 NYSE:KO,펩시 NASDAQ:PEP,디즈니 NYSE:DIS,스타벅스 NASDAQ:SBUX,맥도날드 NYSE:MCD,나이키 NYSE:NKE,코스트코 NASDAQ:COST,보잉 NYSE:BA,포드 NYSE:F,오라클 NYSE:ORCL,어도비 NASDAQ:ADBE,우버 NYSE:UBER,에어비앤비 NASDAQ:ABNB,코인베이스 NASDAQ:COIN,페이팔 NASDAQ:PYPL,비자 NYSE:V,마스터카드 NYSE:MA,쿠팡 NYSE:CPNG,로블록스 NYSE:RBLX,스포티파이 NYSE:SPOT,화이자 NYSE:PFE,일라이릴리 NYSE:LLY,티에스엠씨 NYSE:TSM,tsmc NYSE:TSM,알리바바 NYSE:BABA,쇼피파이 NASDAQ:SHOP,아이온큐 NYSE:IONQ,리비안 NASDAQ:RIVN,구글알파벳 NASDAQ:GOOGL,알파벳 NASDAQ:GOOGL,페이스북 NASDAQ:META'.split(',').map(x => x.split(' ')));
+const usShare = name => { const n = name.toLowerCase().replace(/\s/g, ''), all = { ...USA, ...ABROAD }; return Object.hasOwn(all, n) ? all[n] : ''; };
 const KOREA = { 삼성전자: '005930', SKT: '017670', SK하이닉스: '000660', LG에너지솔루션: '373220', 현대차: '005380', 기아: '000270', NAVER: '035420', 카카오: '035720', 셀트리온: '068270' };
 const koreaStock = name => { const code = KOREA[Object.keys(KOREA).find(k => k.toLowerCase() === name.toLowerCase())]; return code ? 'https://finance.naver.com/item/main.naver?code=' + code : 'https://search.naver.com/search.naver?query=' + encodeURIComponent(name + ' 주가'); };
 // asked for: words for a feeling, one verse by its place, or another one. crisis is what 말씀책방 itself calls a cry for help
@@ -202,7 +205,7 @@ function viewCommand(text) {
   if (way && !/유튜브|네이버|구글|youtube|naver|google/.test(t)) return { type: 'route', from: way[1].trim(), to: way[2].trim(), ...(when => when ? { times: true, ride: when.ride } : /기차|열차/.test(t) ? { ride: '기차' } : /버스/.test(t) ? { ride: '버스' } : {})(timesCommand(t.slice(t.indexOf('가는') + 2))) };
   const share = t.match(/^(?:도로시야?\s+)?(.+?)\s*(?:의\s*)?(?:지금|오늘|현재|실시간|요즘)?\s*(?:주가|주식|차트|그래프)(?:\s*(?:차트|그래프|가격))?(?:는|은|가|이|를|을)?\s*(?:(?:좀\s*)?(?:얼마|알려|보여|어때|어떠|열어|찾아|띄워|봐|켜).*)?$/);
   const company = share && share[1].replace(/^(?:.*(?:안|페이지|화면|여기)(?:에)?서\s+)?(?:(?:도로|아니|지금|오늘|현재)\s+)*/, ''), korean = company && Object.keys(KOREA).find(k => k.toLowerCase() === company.replace(/\s/g, ''));
-  if (company && Object.hasOwn(USA, company)) return { type: 'stock', symbol: USA[company] };
+  if (company && usShare(company)) return { type: 'stock', symbol: usShare(company) };
   if (korean) return { type: 'stock', korean };
   if (/^(?:한국|국내|미국|해외|오늘의?|지금|요즘)\s*(?:주식|증시)\s*(?:시장)?(?:는|은|가|이|를|을)?\s*(?:상황|좀)?\s*(?:알려|보여|어때|어떠|열어).*$/.test(t)) return { type: 'view', view: 'stock' };
   const ride = t.match(/대중\s*교통|교통\s*(?=상황|상태)|지하철|전철|버스|트램|스트리트카|\bttc\b|subway|public transit|\btransit\b|\bbus(?:es)?\b|streetcar/);
@@ -421,7 +424,7 @@ function actionOf(reply) {
   if (what === 'youtube' || what === 'google') return text ? { type: 'open', url: SEARCH[what] + encodeURIComponent(text) } : { type: 'open', url: SITES[what] };
   if (what === 'route') { const [from, to] = text.split(/\s*(?:->|→|-)\s*/); return from && to ? { type: 'route', from, to } : null; }
   if (what === 'near') { const [kind, ...where] = text.split(/\s+/); return Object.hasOwn(SPOTS, kind) ? { type: 'spots', kind, place: where.join(' '), text } : null; }
-  if (what === 'stock') return /^[A-Z0-9_]+(?::[A-Z0-9_.!]+)?$/i.test(text) && !/^(?:KRX|KOSPI|KOSDAQ)|^\d+$/i.test(text) ? { type: 'stock', symbol: text.toUpperCase() } : /[가-힣]/.test(text) && !/^(?:주식|증시|주가|증권)|페이지|화면/.test(text) ? { type: 'stock', korean: text } : { type: 'view', view: 'stock' };
+  if (what === 'stock') return /^[A-Z0-9_]+(?::[A-Z0-9_.!]+)?$/i.test(text) && !/^(?:KRX|KOSPI|KOSDAQ)|^\d+$/i.test(text) ? { type: 'stock', symbol: text.toUpperCase() } : /[가-힣]/.test(text) && !/^(?:주식|증시|주가|증권)|페이지|화면/.test(text) ? usShare(text) ? { type: 'stock', symbol: usShare(text) } : { type: 'stock', korean: text } : { type: 'view', view: 'stock' };
   if (what === 'press') { const m = text.match(/^(.+?)(?:\s+(on|off))?$/i); return m ? { type: 'control', name: m[1], act: (m[2] || 'press').toLowerCase() } : null; }
   if (what === 'todo') return text ? { type: 'todo', text } : null;
   if (what === 'sat') return text ? { type: 'sat', name: text, on: true } : null;
