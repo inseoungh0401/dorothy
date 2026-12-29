@@ -1,0 +1,270 @@
+diff --git a/src/openjarvis/cli/_voice_chat.py b/src/openjarvis/cli/_voice_chat.py
+index 9ed93d7..6f1722d 100644
+--- a/src/openjarvis/cli/_voice_chat.py
++++ b/src/openjarvis/cli/_voice_chat.py
+@@ -211,6 +211,7 @@ def read_voice_input(console: Any, session: VoiceSession) -> Optional[str] | obj
+ def record_voice(
+     console: Any,
+     session: VoiceSession | None = None,
++    wait_for_speech: bool = False,
+ ) -> Optional[str] | object:
+     """Record from mic, transcribe, and return text or a loop sentinel."""
+     from openjarvis.speech.voice_io import record_until_silence
+@@ -229,6 +230,8 @@ def record_voice(
+     console.print("[dim cyan]Listening… (speak now, stops on silence)[/dim cyan]")
+     try:
+         audio_bytes = record_until_silence()
++        while wait_for_speech and not audio_bytes:
++            audio_bytes = record_until_silence()
+     except KeyboardInterrupt:
+         return VOICE_EXIT
+     except Exception as exc:
+@@ -239,6 +242,10 @@ def record_voice(
+         console.print(f"[red]Mic error: {_terminal_safe_text(exc)}[/red]")
+         return VOICE_EXIT
+ 
++    if not audio_bytes:
++        console.print("[dim]Nothing heard — try again.[/dim]")
++        return None
++
+     console.print("[dim]Transcribing…[/dim]")
+     try:
+         result = backend.transcribe(
+diff --git a/src/openjarvis/cli/chat_cmd.py b/src/openjarvis/cli/chat_cmd.py
+index 7e66ca2..5cb6350 100644
+--- a/src/openjarvis/cli/chat_cmd.py
++++ b/src/openjarvis/cli/chat_cmd.py
+@@ -13,7 +13,13 @@ from rich.markup import escape
+ 
+ from openjarvis.cli._runtime_panel import runtime_cli_options
+ from openjarvis.cli._tool_names import resolve_tool_names
+-from openjarvis.cli._voice_chat import VOICE_EXIT, VoiceSession, read_voice_input, speak
++from openjarvis.cli._voice_chat import (
++    VOICE_EXIT,
++    VoiceSession,
++    read_voice_input,
++    record_voice,
++    speak,
++)
+ from openjarvis.core.config import load_config
+ from openjarvis.core.events import EventBus
+ from openjarvis.core.types import Message, Role
+@@ -117,6 +123,13 @@ def _read_input(prompt: str = "You> ") -> Optional[str]:
+     default=False,
+     help="Enable voice I/O: mic input with silence detection + TTS response playback.",
+ )
++@click.option(
++    "--auto",
++    "auto_listen",
++    is_flag=True,
++    default=False,
++    help="Hands-free voice mode: listen without pressing Enter (Ctrl+C quits).",
++)
+ @runtime_cli_options
+ def chat(
+     engine_key: str | None,
+@@ -127,6 +140,7 @@ def chat(
+     system_prompt: str | None,
+     persona_name: str | None,
+     voice_mode: bool,
++    auto_listen: bool,
+     num_ctx: int | None,
+     num_gpu: int | None,
+     skip_runtime_panel: bool,
+@@ -150,6 +164,7 @@ def chat(
+     read back via text-to-speech (kokoro local or OpenAI TTS).
+     """
+     console = Console(stderr=True)
++    voice_mode = voice_mode or auto_listen
+ 
+     config = load_config()
+     bus = EventBus(record_history=False)
+@@ -355,6 +370,8 @@ def chat(
+         if voice_mode
+         else ""
+     )
++    if auto_listen:
++        voice_hint = "  [magenta]Hands-free ON[/magenta] — just speak; Ctrl+C quits.\n"
+     console.print(
+         f"[green bold]OpenJarvis Chat[/green bold]\n"
+         f"  Engine: [cyan]{_safe_rich_label(engine_name)}[/cyan]  "
+@@ -438,7 +455,11 @@ def chat(
+ 
+         if voice_mode:
+             assert voice_session is not None
+-            result = read_voice_input(console, voice_session)
++            result = (
++                record_voice(console, voice_session, wait_for_speech=True)
++                if auto_listen
++                else read_voice_input(console, voice_session)
++            )
+             if result is VOICE_EXIT:
+                 console.print("\n[dim]Goodbye![/dim]")
+                 break
+diff --git a/src/openjarvis/engine/nim.py b/src/openjarvis/engine/nim.py
+index 9b2c89a..a142a24 100644
+--- a/src/openjarvis/engine/nim.py
++++ b/src/openjarvis/engine/nim.py
+@@ -29,6 +29,12 @@ def _host_is_local(host: str) -> bool:
+     return endpoint_is_local_network(host)
+ 
+ 
++def _apply_thinking(payload: Dict[str, Any]) -> None:
++    """NIM_THINKING=0 skips the reasoning phase, for latency-sensitive use."""
++    if os.environ.get("NIM_THINKING") == "0":
++        payload.setdefault("chat_template_kwargs", {"enable_thinking": False})
++
++
+ @EngineRegistry.register("nim")
+ class NIMEngine(InferenceEngine):
+     """NVIDIA NIM inference engine.
+@@ -91,6 +97,7 @@ class NIMEngine(InferenceEngine):
+             "stream": False,
+             **kwargs,
+         }
++        _apply_thinking(payload)
+         if "tools" in payload and "tool_choice" not in payload:
+             payload["tool_choice"] = "auto"
+         try:
+@@ -162,6 +169,7 @@ class NIMEngine(InferenceEngine):
+             "stream": True,
+             **kwargs,
+         }
++        _apply_thinking(payload)
+         if "tools" in payload and "tool_choice" not in payload:
+             payload["tool_choice"] = "auto"
+         try:
+@@ -220,6 +228,7 @@ class NIMEngine(InferenceEngine):
+             "stream": True,
+             **kwargs,
+         }
++        _apply_thinking(payload)
+         if "tools" in payload and "tool_choice" not in payload:
+             payload["tool_choice"] = "auto"
+         try:
+diff --git a/src/openjarvis/server/middleware.py b/src/openjarvis/server/middleware.py
+index df74cc0..061e41f 100644
+--- a/src/openjarvis/server/middleware.py
++++ b/src/openjarvis/server/middleware.py
+@@ -56,6 +56,18 @@ def create_security_middleware() -> Any:
+                 "default-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+                 "media-src 'self' blob:"
+             )
++            # The local voice screen needs live weather, its map and its stop listener.
++            if request.url.path == "/voice.html":
++                response.headers["Content-Security-Policy"] += (
++                    "; connect-src 'self' https://api.open-meteo.com "
++                    "https://geocoding-api.open-meteo.com http://localhost:8001 "
++                    "https://air-quality-api.open-meteo.com https://celestrak.org "
++                    "https://overpass-api.de https://api.tfl.gov.uk "
++                    "https://api-endpoint.mta.info https://api-public.odpt.org"
++                    "; img-src 'self' data: https://tile.openstreetmap.org"
++                    "; frame-src https://www.openstreetmap.org "
++                    "https://www.tradingview-widget.com"
++                )
+             return response
+ 
+     return SecurityHeadersMiddleware
+diff --git a/src/openjarvis/speech/faster_whisper.py b/src/openjarvis/speech/faster_whisper.py
+index 8274407..fc19ef9 100644
+--- a/src/openjarvis/speech/faster_whisper.py
++++ b/src/openjarvis/speech/faster_whisper.py
+@@ -120,7 +120,8 @@ class FasterWhisperBackend(SpeechBackend):
+                     tmp.write(audio)
+ 
+                 def transcribe_file(model):
+-                    kwargs: dict = {}
++                    # Without VAD, Whisper invents sentences from silence and noise.
++                    kwargs: dict = {"vad_filter": True}
+                     if language:
+                         kwargs["language"] = language
+                     # Older Faster-Whisper releases lack this keyword.
+@@ -128,9 +129,7 @@ class FasterWhisperBackend(SpeechBackend):
+                         hotwords
+                         and "hotwords" in signature(model.transcribe).parameters
+                     ):
+-                        # Hints can hallucinate words in noise; pair with VAD (#1301).
+                         kwargs["hotwords"] = hotwords
+-                        kwargs["vad_filter"] = True
+                     segments_iter, info = model.transcribe(tmp.name, **kwargs)
+                     # The iterator is lazy: CUDA errors can occur during iteration.
+                     return list(segments_iter), info
+diff --git a/src/openjarvis/speech/voice_io.py b/src/openjarvis/speech/voice_io.py
+index e8dd29f..76bd746 100644
+--- a/src/openjarvis/speech/voice_io.py
++++ b/src/openjarvis/speech/voice_io.py
+@@ -36,7 +36,7 @@ def record_until_silence(
+ ) -> bytes:
+     """Record from the default microphone until silence is detected.
+ 
+-    Returns raw WAV bytes (16-bit mono).
++    Returns raw WAV bytes (16-bit mono), or b"" if no speech was detected.
+     Raises RuntimeError if sounddevice is not installed.
+     """
+     try:
+@@ -78,7 +78,8 @@ def record_until_silence(
+                 if silence_count >= silence_chunks:
+                     break
+ 
+-    return _frames_to_wav(frames, sample_rate)
++    # Whisper invents text from silence, so never hand it a silent clip.
++    return _frames_to_wav(frames, sample_rate) if has_speech else b""
+ 
+ 
+ def _frames_to_wav(frames: list[bytes], sample_rate: int) -> bytes:
+diff --git a/tests/cli/test_chat_cmd.py b/tests/cli/test_chat_cmd.py
+index c6ce337..6d212c5 100644
+--- a/tests/cli/test_chat_cmd.py
++++ b/tests/cli/test_chat_cmd.py
+@@ -142,6 +142,31 @@ class TestChatCommand:
+         assert result.exception is None
+         assert "Goodbye!" in result.output
+ 
++    def test_auto_listens_without_enter_and_waits_through_silence(self) -> None:
++        config = JarvisConfig()
++        config.intelligence.default_model = "test-model"
++        engine = MagicMock()
++        backend = MagicMock()
++
++        with (
++            patch("openjarvis.cli.chat_cmd.load_config", return_value=config),
++            patch("openjarvis.engine.get_engine", return_value=("mock", engine)),
++            patch("openjarvis.intelligence.register_builtin_models"),
++            patch(
++                "openjarvis.speech._discovery.get_speech_backend",
++                return_value=backend,
++            ),
++            patch(
++                "openjarvis.speech.voice_io.record_until_silence",
++                side_effect=[b"", KeyboardInterrupt],
++            ) as record,
++        ):
++            result = CliRunner().invoke(chat, ["--auto", "--model", "test-model"])
++
++        assert result.exit_code == 0
++        assert record.call_count == 2
++        backend.transcribe.assert_not_called()
++
+ 
+ class TestReadInput:
+     """Test the _read_input helper function."""
+diff --git a/tests/speech/test_voice_io.py b/tests/speech/test_voice_io.py
+index 07bc5fa..b3194c1 100644
+--- a/tests/speech/test_voice_io.py
++++ b/tests/speech/test_voice_io.py
+@@ -39,13 +39,14 @@ def test_initial_silence_stops_at_startup_timeout(monkeypatch) -> None:
+     stream = _FakeStream([silence] * 30)
+     _install_audio(monkeypatch, stream)
+ 
+-    record_until_silence(
++    audio = record_until_silence(
+         sample_rate=1024,
+         startup_silence_seconds=2,
+         max_seconds=30,
+     )
+ 
+     assert stream.reads == 2
++    assert audio == b""  # silence must not reach the transcriber
+ 
+ 
+ def test_post_speech_uses_normal_silence_window(monkeypatch) -> None:
