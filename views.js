@@ -881,8 +881,9 @@ function drawGlobe(ms, step) {
     const [x, y, seen] = spot(c.latitude, c.longitude); if (!seen) continue;
     g.fillStyle = c.name === city?.name ? '#38bdf8' : '#34d399'; g.beginPath(); g.arc(x, y, c.name === city?.name ? 4 : 2.5, 0, 7); g.fill();
     if (c.name === city?.name) { const k = still ? 0.4 : ms / 1400 % 1; g.strokeStyle = `rgba(56,189,248,${1 - k})`; g.beginPath(); g.arc(x, y, 5 + k * 14, 0, 7); g.stroke(); }
-    g.fillStyle = '#edf2f7'; g.fillText(c.name, x + 9, y + (c.name === city?.name ? 14 : 2));
+    if (!c.home) g.fillStyle = '#edf2f7', g.fillText(c.name, x + 9, y + (c.name === city?.name ? 14 : 2));
   }
+  g.fillStyle = '#fbbf24'; for (const h of homes) { const [x, y, seen] = spot(h.latitude, h.longitude); if (seen) { g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); g.fillText('⌂ ' + h.name, x + 8, y - 12); } }
   g.fillStyle = '#7dd3fc';
   for (const [name, lat, lon] of zoom > 1.7 ? GREAT : [['오대호', 45, -84.5]]) { const [x, y, seen] = spot(lat, lon); if (seen) { g.textAlign = 'center'; g.fillText(name, x, y); g.textAlign = 'start'; } }
   const relabel = ms - labelled > 1000; if (relabel) labelled = ms;
