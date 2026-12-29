@@ -412,6 +412,13 @@ const SPOTS = {
   약국: [/약국|pharmac(?:y|ies)/, '["amenity"="pharmacy"]', 'pharmacies'],
   편의점: [/편의점|convenience stores?/, '["shop"="convenience"]', 'convenience stores'],
 };
+// "87 · Aldwych · 5분 뒤 (실시간)"
+function departureText(t, now, zone) {
+  const at = new Date(t.place.departure || t.place.arrival), mins = Math.max(0, Math.round((at - now) / 60000)), day = d => d.toLocaleDateString('ko-KR', { timeZone: zone, month: 'numeric', day: 'numeric' });
+  const when = mins < 1 ? '곧 출발' : mins < 60 ? mins + '분 뒤' : (day(at) === day(new Date(now)) ? '' : day(at) + ' ') + at.toLocaleTimeString('ko-KR', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const route = (t.routeShortName || '').length <= 12 ? t.routeShortName : '';
+  return [route, t.headsign, t.cancelled || t.tripCancelled ? '운행 취소' : when + (t.realTime ? ' (실시간)' : '')].filter(Boolean).join(' · ');
+}
 function spotsCommand(text) {
   const t = text.toLowerCase().replace(/[\s.,!?]+$/, '').replace(/^(?:(?:야|자|저기|도로시야?|ok|okay|hey|please|can you|could you)[\s,]+)+/, '');
   if (/youtube|naver|google|유튜브|네이버|구글|뉴스|예약|기록|메모|할\s*일/.test(t)) return null;
@@ -697,7 +704,8 @@ async function openMap(place) {
   $('world').style.setProperty('--x', main.left + main.width / 2 + 'px'); $('maptime').style.setProperty('--mapx', main.left + main.width / 2 + 'px');
   if (!bigMap) {
     const box = document.createElement('div'); $('world').replaceChildren(box);
-    bigMap = L.map(box, { zoomControl: false });
+    bigMap = L.map(box, { zoomControl: false }); // an open card needs the room of the clock
+    bigMap.on('popupopen popupclose', e => document.body.classList.toggle('card', e.type === 'popupopen'));
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(bigMap);
     marks = L.layerGroup().addTo(bigMap);
   }
@@ -707,9 +715,26 @@ async function openMap(place) {
   return place ? 'Here is ' + spokenName(spot) + '.' : 'Here is the map.';
 }
 function closeMap() {
-  mapOpen = false; setHere(basePlace()); document.body.classList.remove('map'); $('bigmap').textContent = '크게 보기';
+  mapOpen = false; setHere(basePlace()); document.body.classList.remove('map', 'card'); $('bigmap').textContent = '크게 보기';
   setTimeout(() => { if (!mapOpen && bigMap) { bigMap.remove(); bigMap = null; $('world').replaceChildren(); } }, 1300);
   return 'Map closed.';
+}
+// Stops with departures almost anywhere in the world. Free for open-source, non-commercial use only: https://transitous.org/api/
+const TRANSITOUS = 'https://api.transitous.org/api/v1/';
+async function stopsNear(kind, y, x, around) {
+  const dy = around / 111200, dx = dy / Math.cos(y * Math.PI / 180);
+  const all = await api(TRANSITOUS + `map/stops?min=${y - dy},${x - dx}&max=${y + dy},${x + dx}`), names = new Set();
+  return all.filter(p => kind === '정류장' || (p.modes || []).some(m => /RAIL|SUBWAY|METRO|SUBURBAN/.test(m)) && !names.has(p.name) && names.add(p.name)).map(p => ({ lat: p.lat, lon: p.lon, stop: p.stopId, tags: { name: p.name } }));
+}
+async function showDepartures(list, popup, stop) {
+  list.textContent = '출발 시간을 불러오는 중';
+  try {
+    const { stopTimes } = await api(TRANSITOUS + 'stoptimes?n=6&stopId=' + encodeURIComponent(stop)), now = Date.now();
+    list.replaceChildren(...stopTimes.map(t => Object.assign(document.createElement('span'), { textContent: departureText(t, now, here.timezone || 'Asia/Seoul') })));
+    if (!stopTimes.length) list.textContent = '예정된 출발이 없어요';
+    else if (!stopTimes.some(t => t.realTime)) list.append(Object.assign(document.createElement('small'), { textContent: '시간표 기준이라 실제와 다를 수 있어요' }));
+  } catch { list.textContent = '출발 시간을 불러오지 못했어요'; }
+  popup.update();
 }
 // the nearest places of one kind, around the named place or the middle of the open map
 async function showSpots({ kind, place, text }) {
@@ -723,15 +748,20 @@ async function showSpots({ kind, place, text }) {
   $('mapsaid').textContent = kind + ' 찾는 중';
   let found = [];
   try {
-    for (const around of [1500, 8000]) {
+    if (kind === '정류장' || kind === '역') for (const around of [1500, 8000]) {
+      found = await stopsNear(kind, y, x, around).catch(() => []);
+      if (found.length >= 5) break;
+    }
+    if (!found.length) for (const around of [1500, 8000]) {
       found = (await api('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: `[out:json][timeout:20];nwr(around:${around},${y},${x})${tags};out center 2000;` }) })).elements;
       if (found.length >= 5) break;
     }
   } catch { $('mapsaid').textContent = kind + '을(를) 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.'; return 'The free map service is busy. Please try again in a moment.'; }
   if (bigMap !== map || marks.asked !== asked) return 'Done.';
   const far = p => Math.hypot(p.lat - y, (p.lon - x) * Math.cos(y * Math.PI / 180)) * 111.2;
-  const near = found.map(e => ({ tags: e.tags || {}, ...(e.center || { lat: e.lat, lon: e.lon }) })).map(p => ({ ...p, km: far(p) })).sort((a, b) => a.km - b.km).slice(0, 60);
+  const near = found.map(e => ({ tags: e.tags || {}, stop: e.stop, ...(e.center || { lat: e.lat, lon: e.lon }) })).map(p => ({ ...p, km: far(p) })).sort((a, b) => a.km - b.km).slice(0, 60);
   marks.clearLayers();
+  const main = document.querySelector('main').getBoundingClientRect();
   for (const p of near) {
     const name = p.tags['name:ko'] || p.tags.name || p.tags.brand || kind, card = document.createElement('div'), line = (tag, text) => { const el = document.createElement(tag); el.textContent = text; card.append(el); return el; };
     line('b', name);
@@ -740,11 +770,15 @@ async function showSpots({ kind, place, text }) {
     if (p.tags.opening_hours) line('small', '영업 ' + p.tags.opening_hours);
     if (p.tags.route_ref) line('small', '노선 ' + p.tags.route_ref);
     Object.assign(line('a', abroad(here) ? '구글 지도에서 보기 ↗' : '네이버 지도에서 보기 ↗'), { href: mapSearch(abroad(here) ? p.tags.name || kind : here.name + ' ' + name, here), target: '_blank', rel: 'noopener' });
-    L.marker([p.lat, p.lon], { title: name, alt: name, icon: L.divIcon({ className: 'spot', iconSize: [16, 16] }) }).bindPopup(card).addTo(marks);
+    const dot = L.marker([p.lat, p.lon], { title: name, alt: name, icon: L.divIcon({ className: 'spot', iconSize: [16, 16] }) }).bindPopup(card, { autoPanPaddingTopLeft: [main.left + 10, 64], autoPanPaddingBottomRight: [innerWidth - main.right + 10, 110] }).addTo(marks);
+    if (p.stop) {
+      const list = line('div', ''); list.className = 'departures';
+      Object.assign(line('a', '자료: Transitous'), { href: 'https://transitous.org/sources/', target: '_blank', rel: 'noopener', className: 'source' });
+      dot.on('popupopen', e => showDepartures(list, e.popup, p.stop));
+    }
   }
   $('mapsaid').textContent = near.length ? `${kind} ${near.length}곳 · 점을 누르면 자세히` : '8km 안에 등록된 ' + kind + '이(가) 없어요';
   if (!near.length) return `I found no ${plural} on the free map near here.`;
-  const main = document.querySelector('main').getBoundingClientRect();
   bigMap.fitBounds(L.latLngBounds(near.slice(0, 30).map(p => [p.lat, p.lon])), { maxZoom: 16, animate: false, paddingTopLeft: [main.left + 30, 240], paddingBottomRight: [innerWidth - main.right + 30, 240] });
   return `I marked ${near.length} ${plural} on the map. Click a dot for details.`;
 }

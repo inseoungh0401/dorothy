@@ -278,7 +278,7 @@ async function transit(place) {
   const spot = place ? await findSpot(place) : here;
   if (!spot) return 'I could not find that area.';
   const source = transitAt(spot);
-  if (!source) return spot.name + ' 실시간 운행 정보는 아직 연결되지 않아서 뉴스를 찾았어요.\n' + await readNews(spot.name + ' 대중교통');
+  if (!source) return spot.name + ' 전체 운행 알림은 연결되지 않아서 뉴스를 찾았어요. 정류장 출발 시간은 정류장 보여 달라고 하면 지도에 나와요.\n' + await readNews(spot.name + ' 대중교통');
   try { return transitSummary(source.city, source.read(await api(source.url), Date.now())); } catch (err) { console.warn(err); return `I could not reach the ${source.city} transit service just now.`; }
 }
 async function news(list, query, most = 8) {

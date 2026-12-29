@@ -64,6 +64,10 @@ assert.equal(localCommand('타이머 취소해 줘').type, 'cancel');
 for (const said of ['유튜브 열어 줘', 'YouTube 틀어 줘', '유튜브 좀 켜 봐']) assert.equal(localCommand(said).url, 'https://www.youtube.com/', said);
 assert.equal(localCommand('유튜브에서 아이유 노래 틀어 줘').url, 'https://www.youtube.com/results?search_query=' + encodeURIComponent('아이유 노래'));
 for (const [said, kind, place] of [['강릉 맛집 찾아 줘', '맛집', '강릉'], ['토론토 버스 정류장 찾아 줘', '정류장', '토론토'], ['근처 카페 보여줘', '카페', ''], ['이 지도에서 맛집 표시해 줘', '맛집', ''], ['여기 정류장 어디 있어', '정류장', ''], ['약국', '약국', ''], ['show me restaurants in toronto', '맛집', 'toronto'], ['find bus stops', '정류장', '']]) { const c = localCommand(said); assert.deepEqual([c?.type, c?.kind, c?.place], ['spots', kind, place], said); }
+{ const { departureText } = new Function(src.split('// LOGIC-START')[1].split('// LOGIC-END')[0] + 'return { departureText };')(), now = Date.parse('2026-12-29T13:00:00Z'), go = (departure, more) => departureText({ routeShortName: '87', headsign: 'Aldwych', place: { departure }, ...more }, now, 'Asia/Seoul');
+  assert.equal(go('2026-12-29T13:05:00Z', { realTime: true }), '87 · Aldwych · 5분 뒤 (실시간)'); assert.equal(go('2026-12-29T13:00:10Z'), '87 · Aldwych · 곧 출발');
+  assert.equal(go('2026-12-29T14:30:00Z'), '87 · Aldwych · 23:30'); assert.match(go('2026-12-29T21:10:00Z'), /12\. 30\.? 06:10$/); assert.match(go('2026-12-29T13:05:00Z', { cancelled: true }), /운행 취소$/);
+  assert.equal(go('2026-12-29T13:05:00Z', { routeShortName: '여수[여수]-주문진항[강릉]_01' }), 'Aldwych · 5분 뒤'); }
 for (const said of ['구글에서 맛집 찾아 줘', '병원 예약해 줘', '유튜브에서 카페 음악 틀어 줘', '토론토 찾아 줘']) assert.notEqual(localCommand(said)?.type, 'spots', said);
 assert.equal(localCommand('메모장 열어 줘').type, 'say');
 for (const said of ['지금 몇 시야', '몇 시야?', '지금 시간 알려 줘', '몇시']) assert.equal(localCommand(said).reply, 'It is ' + new Date().toLocaleTimeString('en-US', { timeStyle: 'short' }) + '.', said);

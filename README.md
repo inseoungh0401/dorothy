@@ -12,7 +12,7 @@ A voice assistant screen for Windows, built on [OpenJarvis](https://github.com/o
 
 ## Data
 
-Open-Meteo, OpenStreetMap contributors (ODbL), CelesTrak, Natural Earth, Google News RSS, TradingView widgets, and open transit data from the TTC, Transport for London (Powered by TfL Open Data), the MTA and ODPT.
+Open-Meteo, OpenStreetMap contributors (ODbL), [Transitous](https://transitous.org/sources/) (stops and departures; open-source, non-commercial use only), CelesTrak, Natural Earth, Google News RSS, TradingView widgets, and open transit data from the TTC, Transport for London (Powered by TfL Open Data), the MTA and ODPT.
 
 ## Licences
 

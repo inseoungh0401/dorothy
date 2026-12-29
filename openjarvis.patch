@@ -143,10 +143,10 @@ index 9b2c89a..a142a24 100644
              payload["tool_choice"] = "auto"
          try:
 diff --git a/src/openjarvis/server/middleware.py b/src/openjarvis/server/middleware.py
-index df74cc0..061e41f 100644
+index df74cc0..72e6db4 100644
 --- a/src/openjarvis/server/middleware.py
 +++ b/src/openjarvis/server/middleware.py
-@@ -56,6 +56,18 @@ def create_security_middleware() -> Any:
+@@ -56,6 +56,19 @@ def create_security_middleware() -> Any:
                  "default-src 'self' 'unsafe-inline' 'unsafe-eval'; "
                  "media-src 'self' blob:"
              )
@@ -157,7 +157,8 @@ index df74cc0..061e41f 100644
 +                    "https://geocoding-api.open-meteo.com http://localhost:8001 "
 +                    "https://air-quality-api.open-meteo.com https://celestrak.org "
 +                    "https://overpass-api.de https://api.tfl.gov.uk "
-+                    "https://api-endpoint.mta.info https://api-public.odpt.org"
++                    "https://api-endpoint.mta.info https://api-public.odpt.org "
++                    "https://api.transitous.org"
 +                    "; img-src 'self' data: https://tile.openstreetmap.org"
 +                    "; frame-src https://www.openstreetmap.org "
 +                    "https://www.tradingview-widget.com"

@@ -110,3 +110,5 @@ dialog .buttons button:first-child{margin-right:auto}
 .leaflet-container a,.leaflet-container .leaflet-control-attribution a{color:#38bdf8}.leaflet-container .leaflet-control-attribution{background:#060911cc;color:#a5b4cb}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{box-shadow:0 0 18px #000a}
 .screen.stock iframe{flex:1;min-height:320px;width:100%;border:0}
+.departures{display:grid;gap:3px;margin-top:4px;padding-top:6px;border-top:1px solid var(--line);color:#34d399}.leaflet-popup-content .source{font-size:11px;color:#a5b4cb}
+.map.card #maptime{display:none}
