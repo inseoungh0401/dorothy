@@ -1,7 +1,7 @@
 # Starts the voice screen, keeps the daily notes, stops the server when the page says goodbye.
 $root = Split-Path $PSScriptRoot
 $notes = 'D:\Dorothy'  # one Markdown file per day; Obsidian can open this folder as a vault
-New-Item -ItemType Directory -Force $notes, "$notes\inbox", "$notes\outbox", "$notes\status", "$notes\files", "$notes\talk" | Out-Null
+New-Item -ItemType Directory -Force $notes, "$notes\inbox", "$notes\outbox", "$notes\status", "$notes\files", "$notes\talk", "$notes\log" | Out-Null
 $static = "$root\src\src\openjarvis\server\static"
 New-Item -ItemType Directory -Force $static | Out-Null
 foreach ($file in 'voice.html', 'views.js', 'views.css', 'land.js', 'leaflet.js', 'leaflet.css', 'satellites.json', 'exo2.woff2', 'jetbrains.woff2') { Copy-Item "$PSScriptRoot\$file" $static -Force }
@@ -120,6 +120,12 @@ try {
                 $null = $text | ConvertFrom-Json
                 [IO.File]::WriteAllText("$notes\talk\new.json", $text)
                 Move-Item -Force "$notes\talk\new.json" "$notes\talk\now.json"
+                $c.Response.StatusCode = 204
+            } elseif ($ours -and $what -eq 'POST /log' -and $c.Request.ContentLength64 -gt 0 -and $c.Request.ContentLength64 -le 65536) {
+                # one line for each thing asked: what was heard, understood and done
+                $text = (New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+                $null = $text | ConvertFrom-Json
+                [IO.File]::AppendAllText("$notes\log\$(Get-Date -Format 'yyyy-MM-dd').jsonl", ($text -replace '[\r\n]+', ' ') + "`n")
                 $c.Response.StatusCode = 204
             } elseif ($ours -and $what -eq 'GET /talk') {
                 $text = if (Test-Path "$notes\talk\now.json") { [IO.File]::ReadAllText("$notes\talk\now.json") } else { '{}' }

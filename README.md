@@ -23,7 +23,7 @@ A voice assistant screen for Windows, built on [OpenJarvis](https://github.com/o
 - What you say goes to Chrome's speech recognition. Questions, with matching notes, go to the NVIDIA API. Without a key a local model answers.
 - Camera pictures stay on the computer and are not saved. A local model describes them in words, and those words go to the NVIDIA API.
 - A document's text goes to the NVIDIA API only after you say yes. Numbers that look like identity, card or account numbers are covered first.
-- Notes, corrections and the last talk are plain files in `D:\Dorothy`.
+- Notes, corrections, the last talk and a log of how each answer was made are plain files in `D:\Dorothy`.
 
 ## Data
 

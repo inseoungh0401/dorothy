@@ -74,9 +74,15 @@
   #start{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64%;aspect-ratio:1;border:0;border-radius:50%;background:radial-gradient(#03070fc7,#03070f8c 32%,#03070f00 58%);color:#eaf6ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:background .4s}
   #start[hidden]{display:none}
   #start b{font-size:clamp(26px,2.6vw,42px);font-weight:200;letter-spacing:.42em;text-indent:.42em;text-shadow:0 0 22px #38bdf8cc,0 0 60px #a855f799}
-  #start span{font-size:13px;letter-spacing:.28em;text-indent:.28em;color:#a5d8f5;animation:wakeme 3.2s ease-in-out infinite}
-  @keyframes wakeme{50%{opacity:.35}}
-  @media (prefers-reduced-motion:reduce){#start span{animation:none}}
+  #start span{font-size:16px;letter-spacing:.28em;text-indent:.28em;color:#a5d8f5;animation:wakeme 3.2s ease-in-out infinite}
+  @keyframes wakeme{50%{opacity:.65}}
+  /* only the sphere until she is awake; then the cards come out of it, nearest first */
+  .cold aside>*,.cold .tag{visibility:hidden}
+  .opening aside>*{animation:unfold .9s cubic-bezier(.2,.9,.25,1) backwards;animation-delay:calc(var(--n)*110ms)}
+  #side{--from:70%;--turn:-55deg}#right{--from:-70%;--turn:55deg}
+  aside>*{--n:0}aside>:nth-child(2){--n:1}aside>:nth-child(3){--n:2}aside>:nth-child(4){--n:3}aside>:nth-child(5){--n:4}aside>:nth-child(n+6){--n:5}
+  @keyframes unfold{from{opacity:0;transform:perspective(900px) translateX(var(--from)) rotateY(var(--turn)) scale(.35);filter:brightness(2.4)}60%{opacity:1}}
+  @media (prefers-reduced-motion:reduce){#start span,.opening aside>*{animation:none}}
   #start:hover{background:radial-gradient(#0a2a44d9,#0a2a4480 34%,#0a2a4400 62%)}
   .tag{position:absolute;max-width:30%;pointer-events:none}
   .tag b{display:block}
@@ -151,7 +157,7 @@
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="views.css">
 </head>
-<body data-mode="off">
+<body data-mode="off" class="cold">
 <div id="world"></div>
 <div id="views" hidden>
 <nav id="viewnav" aria-label="화면 이동"><button class="chip" data-view="">← CONTROL ROOM</button><button class="chip" data-view="globe">GLOBE</button><button class="chip" data-view="local">LOCAL INTEL</button><button class="chip" data-view="system">SYSTEM</button><button class="chip" data-view="brain">BRAIN</button><button class="chip" data-view="daily">DAILY</button><button class="chip" data-view="stock">STOCK</button></nav>
@@ -213,7 +219,7 @@
     <div class="tag" id="tagtodo" hidden><i></i><b class="violet">NEXT TASK</b><span></span></div>
     <div class="tag" id="tagtimer" hidden><i></i><b class="soft">REMAINING</b><span></span></div>
     <div class="tag" id="tagrain" hidden><b class="green">WEATHER</b><span></span></div>
-    <button id="start" aria-label="도로시 시작"><b>DOROTHY</b><span>눌러서 깨우기</span></button>
+    <button id="start" aria-label="도로시 시작"><b>DOROTHY</b><span id="startsays">눌러서 시작하기</span></button>
   </div></div>
   <div class="talkbox">
     <div class="talkbar"><div id="status" role="status"></div>
@@ -378,6 +384,11 @@ function isEcho(heard, spoken) {
 // the recogniser is set to Korean; when the computer's own transcriber is sure it was English, its words are better
 const betterWords = (heard, own) => own?.language === 'en' && own.confidence >= 0.6 && /[a-z]+\W+[a-z]+/i.test(own.text) && !/[가-힣]/.test(own.text) ? own.text.trim() : heard;
 // does this only make sense together with what was said before? local and place are what the fixed rules saw in it
+// her name is not part of the request: "도로시지도 열어 줘". Empty when only she was called
+const unnamed = text => text.replace(/^(?:도로시야?|dorothy)(?:[\s,.!?]+|$|(?=지도))/i, '').trim();
+// one stray syllable is noise, not a request
+const isStray = text => /^[가-힣]{2}[\s.,!?]*$/.test(text); // "큐어": a word this short may lead to a place, never to anything guessed
+const isScrap = text => /^[가-힣][\s.,!?]*$/.test(text) && !/^[응어네예왜뭐]/.test(text);
 function leansOn(text, local, place) {
   if (local?.type === 'map' && local.place && !/거기|그\s?곳/.test(text)) return false;
   if (['verse', 'doc', 'brain', 'guide', 'tell', 'eye', 'look', 'times', 'timer', 'todo', 'todos', 'cancel', 'close', 'press', 'done', 'memo', 'fact', 'notes', 'city', 'briefing'].includes(local?.type)) return false;
@@ -480,7 +491,7 @@ function goCommand(text, onMap) {
     || t.match(/^(?:go|fly|move|take me|bring me|navigate) (?:over )?to (?:the )?([a-z][a-z .'-]+?)(?: (?:on|in) (?:the|this) map)?$/);
   if (!m) return null;
   const place = m[1].replace(/으$|\s*쪽(?:으)?$/, '').trim();
-  return !place || /^(다음|이전|처음|뒤|앞|위|아래|집|여기|거기|저기|좀|지도|더|크게|map|home)$/.test(place) ? null : { type: 'map', open: true, place };
+  return !place || /메인|홈\s*페이지|페이지|화면|컨트롤|대시보드|^홈$/.test(place) || /^(다음|이전|처음|뒤|앞|위|아래|집|여기|거기|저기|좀|지도|더|크게|map|home)$/.test(place) ? null : { type: 'map', open: true, place };
 }
 // what can be marked on the map: how it is said, and how OpenStreetMap files it
 const SPOTS = {
@@ -685,6 +696,14 @@ async function weather(place, tomorrow) {
 }
 
 $('start').onclick = async () => {
+  $('start').disabled = true; $('startsays').textContent = '켜는 중…';
+  // the cards open even when the microphone fails: everything but her ears still works
+  try { await wakeUp(); } finally {
+    $('start').disabled = false; $('startsays').textContent = '눌러서 시작하기';
+    if (document.body.classList.contains('cold')) { document.body.classList.replace('cold', 'opening'); setTimeout(() => document.body.classList.remove('opening'), 2000); } // left on, it would play again after every page
+  }
+};
+async function wakeUp() {
   // only one tab may listen, or every open tab answers at once
   const only = await new Promise(got => navigator.locks.request('jarvis', { ifAvailable: true }, lock => {
     got(!!lock);
@@ -729,7 +748,7 @@ $('start').onclick = async () => {
       ? `마이크를 열 수 없어요 (${err.name}). 주소창 왼쪽 자물쇠에서 마이크를 "허용"으로 바꿔 주세요.`
       : `도로시 서버가 꺼져 있어요. start-voice.cmd를 실행한 뒤 새로고침해 주세요. (${err.message})`;
   }
-};
+}
 
 function onFrame(data) {
   let sum = 0, peak = 0;
@@ -744,10 +763,11 @@ function onFrame(data) {
 async function handle(heard, since) {
   const was = mode;
   if (isHush(heard) && Date.now() - quietAt < 5000) return setMode('command');
-  setMode('busy');
+  setMode('busy'); trail = { chrome: heard };
   try {
     if (since && (was === 'command' || afterWake(heard) !== null)) {
       const own = await writeDown(since);
+      trail.whisper = own?.text;
       if (own && echoes(own.text)) return setMode(was);
       const said = betterWords(heard, own);
       if (was === 'command' || afterWake(said) !== null) heard = said;
@@ -764,6 +784,7 @@ async function handle(heard, since) {
     }
     await ask(command);
   } catch (err) {
+    if (was === 'command' || afterWake(heard) !== null) keepTrail({ error: err.message });
     $('text').textContent = err.message === 'Failed to fetch' ? '연결이 끊겼어요. 도로시가 꺼졌다면 start-voice.cmd를 다시 열어 주세요.' : '오류: ' + err.message;
     setMode('wake');
   }
@@ -941,6 +962,8 @@ function showNotes() {
 $('findnote').oninput = showNotes;
 
 async function run(c) {
+  if (c.type === 'view' && !c.view && mapOpen) closeMap(); // the main screen lies under the map
+  trail.action = Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'request'));
   // she looks it up herself; a Google tab opens only when Google is asked for by name
   if (c.type === 'open' && c.url.startsWith(SEARCH.google) && c.request && !/구글|google/i.test(c.request)) return webSearch(decodeURIComponent(c.url.slice(SEARCH.google.length)), c.request);
   if (c.type === 'say') return c.reply;
@@ -1025,14 +1048,24 @@ async function inContext(text) {
   if (!leansOn(text, local, weatherPlace(text))) return text;
   $('status').textContent = '앞 이야기와 이어 보는 중';
   const talk = old ? '(none)' : history.slice(1).slice(-6).map(h => (h.role === 'user' ? 'User: ' : 'Assistant: ') + h.content.slice(0, 400)).join('\n');
-  const reply = await Promise.race([new Promise(r => setTimeout(r, 5000, '')), chat([{ role: 'system', content: 'A user talks to a voice assistant in Korean. Rewrite the new message as one short, natural, complete Korean request that is clear without the conversation. Always replace 거기, 거기서, 그거, 그것, 그 사람, 그 회사 and the like with the actual name; "거기" after a route is where the route ends. For "X는?" ask about X what was asked before about the other thing. Keep the meaning; add nothing the user did not mean, and never answer it. If its words make no sense, output it unchanged and never guess. If it starts a new subject, is already complete, or is thanks or small talk, output it unchanged. A message in English is a request too, spoken with a Korean accent: write it in Korean, with what was most likely meant. Output only that one line. A complaint that the last thing did not happen is a request to do it again.\nAfter "글로벌 페이지": "it is not open, you are not done" -> 글로벌 페이지 열어 줘\nExamples in English: "show me the Nvidia chart" -> 엔비디아 주식 차트 보여 줘; "how can I get to Hamilton from Toronto" -> 토론토에서 해밀턴으로 가려면 어떻게 가\nExamples:\nRoute 서울 -> 부산. "그럼 버스는?" -> 서울에서 부산 가는 버스는 몇 시에 있어\nRoute 서울 -> 부산. "거기 날씨는 어때" -> 부산 날씨 어때\nRoute 서울 -> 부산. "거기서 다시 돌아오려면?" -> 부산에서 서울로 가려면 어떻게 가\nRoute 서울 -> 부산. "거기 맛집은?" -> 부산 맛집 찾아 줘\nAfter a chart of 엔비디아: "애플은?" -> 애플 주식 차트 보여 줘\nAfter "skt 주식 알려 줘" opened a new window: "아니 이 페이지에서" -> 이 페이지에서 skt 주식 보여 줘\nAfter talking about the president of 삼성전자: "몇 살이야?" -> 삼성전자 회장은 몇 살이야\nAfter the weather: "심심하다" -> 심심하다' }, { role: 'user', content: (routeNow ? 'Route: ' + routeNow.names.join(' -> ') + '\n' : '') + 'Conversation:\n' + talk + '\n\nNew message: ' + text }], 0).catch(() => '')]);
+  const reply = await Promise.race([new Promise(r => setTimeout(r, 5000, '')), chat([{ role: 'system', content: 'A user talks to a voice assistant in Korean. Rewrite the new message as one short, natural, complete Korean request that is clear without the conversation. Always replace 거기, 거기서, 그거, 그것, 그 사람, 그 회사 and the like with the actual name; "거기" after a route is where the route ends. For "X는?" ask about X what was asked before about the other thing. Keep the meaning; add nothing the user did not mean, and never answer it. If its words make no sense, output it unchanged and never guess. A single word is only a request when it is a place, company or thing of the same kind as what was just asked about; any other single word stays unchanged, without 보여 줘 added. If it starts a new subject, is already complete, or is thanks or small talk, output it unchanged. A message in English is a request too, spoken with a Korean accent: write it in Korean, with what was most likely meant. Output only that one line. A complaint that the last thing did not happen is a request to do it again.\nAfter "글로벌 페이지": "it is not open, you are not done" -> 글로벌 페이지 열어 줘\nExamples in English: "show me the Nvidia chart" -> 엔비디아 주식 차트 보여 줘; "how can I get to Hamilton from Toronto" -> 토론토에서 해밀턴으로 가려면 어떻게 가\nExamples:\nRoute 서울 -> 부산. "그럼 버스는?" -> 서울에서 부산 가는 버스는 몇 시에 있어\nRoute 서울 -> 부산. "거기 날씨는 어때" -> 부산 날씨 어때\nRoute 서울 -> 부산. "거기서 다시 돌아오려면?" -> 부산에서 서울로 가려면 어떻게 가\nRoute 서울 -> 부산. "거기 맛집은?" -> 부산 맛집 찾아 줘\nAfter a chart of 엔비디아: "애플은?" -> 애플 주식 차트 보여 줘\nAfter "skt 주식 알려 줘" opened a new window: "아니 이 페이지에서" -> 이 페이지에서 skt 주식 보여 줘\nAfter talking about the president of 삼성전자: "몇 살이야?" -> 삼성전자 회장은 몇 살이야\nAfter the weather: "심심하다" -> 심심하다' }, { role: 'user', content: (routeNow ? 'Route: ' + routeNow.names.join(' -> ') + '\n' : '') + 'Conversation:\n' + talk + '\n\nNew message: ' + text }], 0).catch(() => '')]);
   const line = reply.split('\n')[0].replace(/^["“'\s]+|["”'\s]+$/g, '').replace(/^.*->\s*/, '');
+  if (isStray(text)) { const p = openWord(line), t = (viewCommand(p) || localCommand(p, mapOpen || view === 'globe'))?.type; if (!(t === 'map' || t === 'route' || t === 'stock' || weatherPlace(line) !== null)) return text; }
   return line && line.length <= 120 && (KOREAN.test(line) || !KOREAN.test(text)) ? line : text;
 }
 const UNCLEAR = 'I am not sure what you mean, Master. Could you explain it once more?';
 let spokenWords = '';
+// how she came to each answer, so that mistakes can be traced: D:\Dorothy\log. Mail, verses, documents and secrets leave only their kind
+let trail = {};
+function keepTrail(more) {
+  const t = { ...trail, ...more }, kind = t.action?.type; trail = {};
+  const hidden = ['verse', 'doc'].includes(kind) || docOpen || docWait || [t.heard, t.chrome, t.whisper, t.understood].some(x => x && (MAIL.test(x) || SECRET.test(x)));
+  helperPost('/log', { at: new Date().toLocaleTimeString('en-GB'), ...(hidden ? { hidden: true, kind, error: !!t.error } : t) }).catch(err => console.warn('log', err));
+}
 async function ask(said) {
-  spokenWords = said;
+  spokenWords = said; const began = Date.now(), from = mapOpen ? 'map ' + here.name : view || 'main';
+  said = unnamed(said); if (!said) { keepTrail({ heard: spokenWords, reply: 'Yes, Master?' }); return greet(); }
+  if (isScrap(said)) { $('heard').textContent = said; $('text').textContent = UNCLEAR; keepTrail({ heard: spokenWords, reply: UNCLEAR }); await speak(UNCLEAR); return setMode('command'); }
   if (/^(?:도로시야?\s+)?(?:(?:이거|그거|이것|그것|방금\s*(?:거|한\s*말))\s*(?:도|좀)?\s*)?(?:꼭\s*)?기억해\s*(?:줘|둬|놔|주세요)?[\s.!]*$/.test(said) && lastAsked && !sight) said = lastAsked.replace(/[\s.!]+$/, '') + '라고 기억해 줘';
   const mended = lastAsked && misheard(said, lastAsked), command = mended || await inContext(said);
   const asked = Date.now(), before = lastAsked, answered = lastReply, awaited = museNext; lastAsked = command; museNext = false;
@@ -1049,7 +1082,7 @@ async function ask(said) {
   if (twice && !doubt) { doubted = { asked: before, answered }; asking = 'You asked me that twice. Was my answer wrong? Tell me what you wanted instead.'; }
   else if (doubt && /^(?:아니(?:야|요|에요|오)?|아냐|괜찮아요?|됐어요?|맞아요?|no|it'?s fine)[\s.!]*$/i.test(command)) asking = 'Good. Then I will leave it as it is.';
   else if (doubt && /^(?:응|어|네|예|그래|틀렸어요?|응 틀렸어|네 틀렸어요|yes|wrong)[\s.!]*$/i.test(command)) { doubted = doubt; asking = 'I am sorry. What did you want instead?'; }
-  if (!(local?.type === 'map' && local.place) && !['verse', 'brain', 'guide', 'tell', 'eye', 'look', 'times', 'route'].includes(local?.type) && (twice || fixing && !(doubt.unclear && local) || ruleFailed(command, memories(notes).filter(m => m.kind === '실수').map(m => m.text)))) local = null;
+  if (!(local?.type === 'map' && local.place) && !['view', 'verse', 'brain', 'guide', 'tell', 'eye', 'look', 'times', 'route'].includes(local?.type) && (twice || fixing && !(doubt.unclear && local) || ruleFailed(command, memories(notes).filter(m => m.kind === '실수').map(m => m.text)))) local = null;
   // it only recognised the word "open": let the model work out what was meant, and keep this answer in reserve
   const unsure = local?.type === 'say' && local.reply.startsWith('I can open') ? local.reply : '';
   if (unsure) local = null;
@@ -1081,7 +1114,8 @@ async function ask(said) {
     const recent = history.slice(1).slice(-6), [picked, answer] = await Promise.all([
       chat([{ role: 'system', content: ACTIONS }, { role: 'user', content: (recent.length ? 'Said just before:\n' + recent.slice(-2).map(h => h.role + ': ' + h.content.slice(0, 300)).join('\n') + '\n\n' : '') + (lessons.length ? 'Corrections the user made on earlier days:\n' + lessons.join('\n') + '\n\n' : '') + (sight ? 'The camera is on.\n' : '') + 'City on the map: ' + here.name + '\n\n' + (doubt ? 'The user asked before: ' + doubt.asked + '\nThe answer was wrong: ' + doubt.answered.slice(0, 200) + '\nChoose something different that fits better, about the same kind of thing: a cafe stays a cafe.\n\n' : '') + 'The user now says: "' + command + '"\nOutput one ACTION line or CHAT.' }], 0).catch(() => ''),
       chat([{ role: 'system', content: history[0].content + ' It is now ' + now + ' (' + new Date().toTimeString().slice(0, 5) + ' on the 24-hour clock).' + (about ? '\n\nWhat the user wants you to know and follow:\n' + about : '') + memory + corrected + onScreen() + (guiding ? '\n\nThis is open on the screen. Answer questions about it from here; when it is steps, one at a time when asked for the next:\n' + guiding : '') + '\nThis is one continuing conversation: build on what was just said, and do not start over. If you do not know something, say so plainly instead of guessing.' }, ...recent, { role: 'user', content: command + '\n\n(Answer in English only.)' }]),
-    ]), action = isFiller(command) ? null : actionOf(picked);
+    ]), action = isFiller(command) ? null : actionOf(isStray(command) && !/^ACTION (?:map|weather|unclear)/m.test(picked) && /ACTION/.test(picked) ? 'ACTION unclear' : picked);
+    trail.picked = String(picked).slice(0, 200);
     reply = answer; did = action?.type;
     // not understood: ask, and read the explanation together with these words
     if (action?.type === 'unclear') { doubted = { asked: doubt ? doubt.asked + '. ' + command : command, answered: UNCLEAR, unclear: true }; reply = UNCLEAR; }
@@ -1101,6 +1135,7 @@ async function ask(said) {
   else if (before && !asking && !mended && isCorrection(said)) learnMistake(before, answered, said).catch(err => console.warn('lesson', err));
   $('lag').textContent = ((Date.now() - asked) / 1000).toFixed(1) + '초';
   $('turns').textContent = ++turns;
+  keepTrail({ heard: said, understood: command, by: asking ? 'asked back' : local ? 'rule' : trail.picked ? 'model' : 'other', from, to: mapOpen ? 'map ' + here.name : view || 'main', reply: reply.slice(0, 600), seconds: (Date.now() - began) / 1000, action: trail.action || (local && { type: local.type }) });
   if (!['notes', 'fact', 'verse'].includes(local?.type)) note('나', said, local?.type === 'doc' ? '서류 이야기는 기록하지 않아요' : reply).catch(err => { $('notelist').textContent = '기록을 저장하지 못했어요 (' + err.message + ')'; });
   if (local?.type === 'verse') await speak(verseAloud(reply, versesEnglish)); else await speak(reply);
   setMode('command');

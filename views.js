@@ -129,6 +129,8 @@ function viewCommand(text) {
   if (sky) return { type: 'sat', name: sky[1].trim(), on: !/꺼|끄|숨겨|안|지워|없애/.test(sky[2]) };
   const paper = !/유튜브|네이버|구글|youtube|naver|google/.test(t) && (t.match(/^(.*?)\s*(?:뉴스|헤드라인)\s*(?:를|은|는|가|좀)?\s*(?:(?:뭐|뭔|무슨|어때|알려|읽어|들려|보여|있|틀어|켜|요약|정리|말해|브리핑).*)?$/) || t.match(/^(?:what(?:'s| is|s) |tell me |read |give me |open |any )?(?:me )?(?:the )?(.*?)\s*news(?: today)?$/));
   if (paper && !/번째?$|^그|첫/.test(paper[1].trim())) return { type: 'news', topic: topicOf(paper[1]) };
+  // "아니 컨트롤 룸으로 가 메인으로 가 메인 홈페이지로가": nothing in it but the main screen
+  if (/컨트롤\s*룸|메인|홈/.test(t) && !t.replace(/컨트롤\s*룸|메인|홈|처음|첫|대시보드|화면|페이지|아니|도로시야?|다시|으로|로|돌아|가자|가|열어|보여|줘|좀|달라고|달라|라고|\s/g, '')) return { type: 'view', view: '' };
   for (const [view, name] of Object.entries(VIEWS)) {
     const n = '(?:' + name.source + ')';
     if (new RegExp('^' + n + '\\s*(?:화면|페이지|탭|창)?\\s*(?:좀\\s*)?(?:으로|로|을|를|좀)?\\s*(?:열어|보여|띄워|켜|이동(?:해)?|가|돌아가)\\s*(?:줘|줘요|줘봐|주세요|줄래|봐|자|달라.*)?$|^(?:(?:도로시야?|아니)\\s+)*' + n + '(?:\\s*(?:나오는|보이는|보는|있는))?\\s*(?:화면|페이지)?(?:\\s*말이야)?$|^(?:please )?(?:(?:open|show|show me|go to|go) )?(?:the )?' + n + '(?: screen| page| view)?(?: open)?(?: please)?$').test(t)) return { type: 'view', view };
