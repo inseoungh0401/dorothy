@@ -1,3 +1,5 @@
 *-key.txt
 *.before-*
 .env*
+verses.js
+verses-en.json

@@ -142,19 +142,253 @@ index 9b2c89a..a142a24 100644
          if "tools" in payload and "tool_choice" not in payload:
              payload["tool_choice"] = "auto"
          try:
+diff --git a/src/openjarvis/server/api_routes.py b/src/openjarvis/server/api_routes.py
+index 49b40d4..4db8067 100644
+--- a/src/openjarvis/server/api_routes.py
++++ b/src/openjarvis/server/api_routes.py
+@@ -17,7 +17,7 @@ from fastapi import (
+     WebSocket,
+     WebSocketDisconnect,
+ )
+-from pydantic import BaseModel
++from pydantic import BaseModel, Field
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -50,6 +50,10 @@ class MemorySearchRequest(BaseModel):
+     top_k: int = 5
+ 
+ 
++class WebSearchRequest(BaseModel):
++    query: str = Field(min_length=1, max_length=200)
++
++
+ class MemoryIndexRequest(BaseModel):
+     path: str
+ 
+@@ -399,6 +403,22 @@ def memory_index(req: MemoryIndexRequest, request: Request):
+ 
+ # ---- Traces routes ----
+ 
++web_search_router = APIRouter(prefix="/v1/web-search", tags=["web-search"])
++
++
++@web_search_router.post("")
++def web_search(req: WebSearchRequest):
++    """Search the web with the built-in tool; no agent involved."""
++    from openjarvis.tools.web_search import WebSearchTool
++
++    result = WebSearchTool().execute(query=req.query)
++    if not result.success:  # the free engines fail now and then; the second try often works
++        result = WebSearchTool().execute(query=req.query)
++    if not result.success:
++        raise HTTPException(status_code=502, detail="Web search failed")
++    return {"content": result.content}
++
++
+ traces_router = APIRouter(prefix="/v1/traces", tags=["traces"])
+ 
+ 
+@@ -1315,6 +1335,10 @@ def include_all_routes(app) -> None:
+     app.include_router(approval_router)
+     app.include_router(agents_router)
+     app.include_router(memory_router)
++    from openjarvis.server.document_routes import router as document_router
++
++    app.include_router(document_router)
++    app.include_router(web_search_router)
+     app.include_router(traces_router)
+     app.include_router(telemetry_router)
+     app.include_router(skills_router)
+diff --git a/src/openjarvis/server/document_routes.py b/src/openjarvis/server/document_routes.py
+new file mode 100644
+index 0000000..a80df2f
+--- /dev/null
++++ b/src/openjarvis/server/document_routes.py
+@@ -0,0 +1,166 @@
++"""Read-only access to documents in one folder, for the voice screen."""
++
++from __future__ import annotations
++
++import os
++import zipfile
++from pathlib import Path
++
++from fastapi import APIRouter, HTTPException
++from pydantic import BaseModel
++
++router = APIRouter(prefix="/v1/documents", tags=["documents"])
++
++MAX_BYTES = 20 * 1024 * 1024
++MAX_PART = 50 * 1024 * 1024  # one unpacked part of a docx, xlsx or hwpx
++MAX_CHARS = 60_000
++KINDS = {".pdf", ".docx", ".xlsx", ".hwpx", ".txt", ".md", ".csv"}
++
++
++class DocumentRequest(BaseModel):
++    name: str
++
++
++def _folder() -> Path:
++    folder = os.environ.get("OPENJARVIS_DOCUMENTS_DIR", "")
++    if not folder or not Path(folder).is_dir():
++        raise HTTPException(status_code=503, detail="No documents folder is set")
++    return Path(folder).resolve()
++
++
++def _xml(archive: zipfile.ZipFile, part: str):
++    from lxml import etree
++
++    if archive.getinfo(part).file_size > MAX_PART:
++        raise ValueError("part too large")
++    parser = etree.XMLParser(resolve_entities=False, no_network=True)
++    return etree.fromstring(archive.read(part), parser)
++
++
++def _numbered(archive: zipfile.ZipFile, prefix: str) -> list[str]:
++    parts = [
++        n
++        for n in archive.namelist()
++        if n.startswith(prefix) and n.endswith(".xml") and n[len(prefix) : -4].isdigit()
++    ]
++    return sorted(parts, key=lambda n: int(n[len(prefix) : -4]))
++
++
++def _pdf(path: Path) -> str:
++    import pdfplumber
++
++    text, size = [], 0
++    with pdfplumber.open(path) as pdf:
++        for number, page in enumerate(pdf.pages, 1):
++            words = page.extract_text() or ""
++            if words.strip():
++                text.append(f"[{number}쪽]\n{words}")
++                size += len(words)
++            if size > MAX_CHARS:
++                break
++    return "\n\n".join(text)
++
++
++def _docx(path: Path) -> str:
++    import docx
++    from docx.table import Table
++
++    with zipfile.ZipFile(path) as archive:
++        if any(i.file_size > MAX_PART for i in archive.infolist()):
++            raise ValueError("part too large")
++    lines = []
++    for block in docx.Document(str(path)).iter_inner_content():
++        if isinstance(block, Table):
++            lines += [" | ".join(c.text for c in row.cells) for row in block.rows]
++        else:
++            lines.append(block.text)
++    return "\n".join(lines)
++
++
++def _xlsx(path: Path) -> str:
++    lines = []
++    with zipfile.ZipFile(path) as archive:
++        shared = []
++        if "xl/sharedStrings.xml" in archive.namelist():
++            shared = [
++                "".join(si.xpath(".//*[local-name()='t'][not(ancestor::*[local-name()='rPh'])]/text()"))
++                for si in _xml(archive, "xl/sharedStrings.xml")
++            ]
++        for number, part in enumerate(_numbered(archive, "xl/worksheets/sheet"), 1):
++            lines.append(f"[시트 {number}]")
++            for row in _xml(archive, part).iter("{*}row"):
++                cells = []
++                for cell in row.iter("{*}c"):
++                    value = cell.findtext("{*}v") or "".join(
++                        cell.xpath(".//*[local-name()='t']/text()")
++                    )
++                    if cell.get("t") == "s" and value:
++                        value = shared[int(value)]
++                    if value:
++                        cells.append(f"{cell.get('r', '')}: {value}")
++                if cells:
++                    lines.append(" | ".join(cells))
++    return "\n".join(lines)
++
++
++def _hwpx(path: Path) -> str:
++    lines = []
++    with zipfile.ZipFile(path) as archive:
++        for part in _numbered(archive, "Contents/section"):
++            for paragraph in _xml(archive, part).iter("{*}p"):
++                # text of this paragraph only: a table inside it has its own paragraphs
++                words = "".join(
++                    "".join(t.itertext())
++                    for run in paragraph.findall("{*}run")
++                    for t in run.findall("{*}t")
++                )
++                if words.strip():
++                    lines.append(words)
++    return "\n".join(lines)
++
++
++def _plain(path: Path) -> str:
++    raw = path.read_bytes()
++    try:
++        return raw.decode("utf-8-sig")
++    except UnicodeDecodeError:
++        return raw.decode("cp949", errors="replace")
++
++
++READERS = {".pdf": _pdf, ".docx": _docx, ".xlsx": _xlsx, ".hwpx": _hwpx}
++
++
++@router.get("")
++def list_documents():
++    """Files directly inside the folder, newest first."""
++    files = [
++        f
++        for f in _folder().iterdir()
++        if f.is_file() and not f.is_symlink() and not f.name.startswith(("~$", "."))
++    ]
++    files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
++    return {
++        "files": [
++            {"name": f.name, "readable": f.suffix.lower() in KINDS} for f in files[:200]
++        ]
++    }
++
++
++@router.post("/read")
++def read_document(req: DocumentRequest):
++    """The text of one file from the folder; never a path outside it."""
++    folder = _folder()
++    names = {f.name: f for f in folder.iterdir() if f.is_file() and not f.is_symlink()}
++    path = names.get(req.name)
++    if path is None:
++        raise HTTPException(status_code=404, detail="No such file")
++    kind = path.suffix.lower()
++    if kind not in KINDS:
++        raise HTTPException(status_code=415, detail="Unsupported file type")
++    if path.stat().st_size > MAX_BYTES:
++        raise HTTPException(status_code=413, detail="File is too large")
++    try:
++        text = READERS.get(kind, _plain)(path).strip()
++    except Exception as exc:
++        raise HTTPException(status_code=422, detail="Could not read the file") from exc
++    return {"text": text[:MAX_CHARS], "cut": len(text) > MAX_CHARS}
 diff --git a/src/openjarvis/server/middleware.py b/src/openjarvis/server/middleware.py
-index df74cc0..72e6db4 100644
+index df74cc0..3b79eb0 100644
 --- a/src/openjarvis/server/middleware.py
 +++ b/src/openjarvis/server/middleware.py
-@@ -56,6 +56,19 @@ def create_security_middleware() -> Any:
+@@ -56,6 +56,23 @@ def create_security_middleware() -> Any:
                  "default-src 'self' 'unsafe-inline' 'unsafe-eval'; "
                  "media-src 'self' blob:"
              )
 +            # The local voice screen needs live weather, its map and its stop listener.
 +            if request.url.path == "/voice.html":
++                response.headers["Permissions-Policy"] = (
++                    "camera=(self), microphone=(self), geolocation=()"
++                )
 +                response.headers["Content-Security-Policy"] += (
 +                    "; connect-src 'self' https://api.open-meteo.com "
 +                    "https://geocoding-api.open-meteo.com http://localhost:8001 "
++                    "http://127.0.0.1:11434 "
 +                    "https://air-quality-api.open-meteo.com https://celestrak.org "
 +                    "https://overpass-api.de https://api.tfl.gov.uk "
 +                    "https://api-endpoint.mta.info https://api-public.odpt.org "
@@ -249,6 +483,131 @@ index c6ce337..6d212c5 100644
  
  class TestReadInput:
      """Test the _read_input helper function."""
+diff --git a/tests/server/test_api_routes.py b/tests/server/test_api_routes.py
+index e9b8202..fcf0777 100644
+--- a/tests/server/test_api_routes.py
++++ b/tests/server/test_api_routes.py
+@@ -414,3 +414,24 @@ class TestTraceRoutes:
+         assert steps[0]["output"] == {"content": "hi", "tool_calls": []}
+         assert steps[1]["duration_ms"] == 0
+         assert steps[1]["data"] == {}
++
++
++class TestWebSearchRoute:
++    @pytest.mark.parametrize("success,status", [(True, 200), (False, 502)])
++    def test_search(self, monkeypatch, success, status):
++        from openjarvis.tools.web_search import WebSearchTool
++
++        monkeypatch.setattr(
++            WebSearchTool,
++            "execute",
++            lambda self, **kw: SimpleNamespace(success=success, content=kw["query"]),
++        )
++        client = TestClient(_make_app())
++        resp = client.post("/v1/web-search", json={"query": "cafes"})
++        assert resp.status_code == status
++        if success:
++            assert resp.json() == {"content": "cafes"}
++
++    def test_empty_query_is_rejected(self):
++        client = TestClient(_make_app())
++        assert client.post("/v1/web-search", json={"query": ""}).status_code == 422
+diff --git a/tests/server/test_document_routes.py b/tests/server/test_document_routes.py
+new file mode 100644
+index 0000000..7372fc6
+--- /dev/null
++++ b/tests/server/test_document_routes.py
+@@ -0,0 +1,90 @@
++"""Tests for the read-only documents folder."""
++
++import zipfile
++
++import pytest
++
++fastapi = pytest.importorskip("fastapi")
++from fastapi import FastAPI  # noqa: E402
++from fastapi.testclient import TestClient  # noqa: E402
++
++from openjarvis.server.api_routes import include_all_routes  # noqa: E402
++
++
++@pytest.fixture
++def client(tmp_path, monkeypatch):
++    folder = tmp_path / "files"
++    folder.mkdir()
++    (tmp_path / "secret.txt").write_text("secret", encoding="utf-8")
++    monkeypatch.setenv("OPENJARVIS_DOCUMENTS_DIR", str(folder))
++    app = FastAPI()
++    include_all_routes(app)
++    client = TestClient(app)
++    client.folder = folder
++    return client
++
++
++def read(client, name):
++    return client.post("/v1/documents/read", json={"name": name})
++
++
++def test_text_in_both_encodings(client):
++    (client.folder / "a.txt").write_text("계약", encoding="utf-8")
++    (client.folder / "b.txt").write_bytes("계약".encode("cp949"))
++    assert read(client, "a.txt").json() == {"text": "계약", "cut": False}
++    assert read(client, "b.txt").json()["text"] == "계약"
++
++
++@pytest.mark.parametrize("name", ["../secret.txt", "..\\secret.txt", "none.txt", "C:/x"])
++def test_nothing_outside_the_folder(client, name):
++    assert read(client, name).status_code == 404
++
++
++def test_absolute_path_is_refused(client):
++    assert read(client, str(client.folder.parent / "secret.txt")).status_code == 404
++
++
++def test_list_and_unsupported(client):
++    (client.folder / "old.hwp").write_bytes(b"x")
++    (client.folder / "~$open.docx").write_bytes(b"x")
++    files = client.get("/v1/documents").json()["files"]
++    assert files == [{"name": "old.hwp", "readable": False}]
++    assert read(client, "old.hwp").status_code == 415
++
++
++def test_broken_file(client):
++    (client.folder / "bad.docx").write_bytes(b"not a zip")
++    assert read(client, "bad.docx").status_code == 422
++
++
++def test_docx_with_table(client):
++    docx = pytest.importorskip("docx")
++    doc = docx.Document()
++    doc.add_paragraph("제1조")
++    doc.add_table(1, 2).rows[0].cells[1].text = "금액"
++    doc.save(str(client.folder / "c.docx"))
++    text = read(client, "c.docx").json()["text"]
++    assert "제1조" in text and "금액" in text
++
++
++def test_xlsx_and_hwpx(client):
++    with zipfile.ZipFile(client.folder / "s.xlsx", "w") as z:
++        z.writestr("xl/sharedStrings.xml", '<sst xmlns="x"><si><t>합계</t></si></sst>')
++        z.writestr(
++            "xl/worksheets/sheet1.xml",
++            '<worksheet xmlns="x"><sheetData><row><c r="A1" t="s"><v>0</v></c>'
++            '<c r="B1"><v>350</v></c></row></sheetData></worksheet>',
++        )
++    with zipfile.ZipFile(client.folder / "h.hwpx", "w") as z:
++        z.writestr(
++            "Contents/section0.xml",
++            '<s xmlns:p="p"><p:p><p:run><p:t>한글</p:t><p:tbl><p:p><p:run>'
++            "<p:t>표</p:t></p:run></p:p></p:tbl></p:run></p:p></s>",
++        )
++    assert "A1: 합계 | B1: 350" in read(client, "s.xlsx").json()["text"]
++    assert read(client, "h.hwpx").json()["text"] == "한글\n표"
++
++
++def test_no_folder(client, monkeypatch):
++    monkeypatch.delenv("OPENJARVIS_DOCUMENTS_DIR")
++    assert client.get("/v1/documents").status_code == 503
 diff --git a/tests/speech/test_voice_io.py b/tests/speech/test_voice_io.py
 index 07bc5fa..b3194c1 100644
 --- a/tests/speech/test_voice_io.py

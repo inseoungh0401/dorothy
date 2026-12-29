@@ -1,10 +1,11 @@
 # Starts the voice screen, keeps the daily notes, stops the server when the page says goodbye.
 $root = Split-Path $PSScriptRoot
 $notes = 'D:\Dorothy'  # one Markdown file per day; Obsidian can open this folder as a vault
-New-Item -ItemType Directory -Force $notes, "$notes\inbox", "$notes\outbox", "$notes\status" | Out-Null
+New-Item -ItemType Directory -Force $notes, "$notes\inbox", "$notes\outbox", "$notes\status", "$notes\files", "$notes\talk" | Out-Null
 $static = "$root\src\src\openjarvis\server\static"
 New-Item -ItemType Directory -Force $static | Out-Null
 foreach ($file in 'voice.html', 'views.js', 'views.css', 'land.js', 'leaflet.js', 'leaflet.css', 'satellites.json', 'exo2.woff2', 'jetbrains.woff2') { Copy-Item "$PSScriptRoot\$file" $static -Force }
+if (Test-Path "$PSScriptRoot\verses.js") { Copy-Item "$PSScriptRoot\verses.js", "$PSScriptRoot\verses-en.json" $static -Force }  # the private verse collection; everything else works without it
 
 $listener = New-Object Net.HttpListener
 $listener.Prefixes.Add('http://localhost:8001/')
@@ -77,8 +78,9 @@ Start-Process "$root\tools\Ollama\ollama.exe" serve -WindowStyle Hidden
 # With a saved NVIDIA key, chat text is sent to NVIDIA. Empty the key file to stay local.
 $env:NIM_API_KEY = "$(Get-Content "$PSScriptRoot\nvidia-key.txt" -Raw -ErrorAction SilentlyContinue)".Trim()
 if (Test-Path "$root\tools\torch-gpu") { $env:PYTHONPATH = "$root\tools\torch-gpu" }  # voice on the graphics card; delete that folder to go back to the processor
+$env:OPENJARVIS_DOCUMENTS_DIR = "$notes\files"  # the only folder she may read documents from
 $env:NIM_THINKING = '0'  # spoken replies: thinking added several seconds
-$brain = if ($env:NIM_API_KEY) { '--engine nim --model nvidia/nemotron-3.5-lightning-30b-a3b' } else { '--engine ollama --model qwen3.5:2b' }
+$brain = if ($env:NIM_API_KEY) { '--engine nim --model nvidia/nemotron-3.5-super-vl-120b-a12b' } else { '--engine ollama --model qwen3.5:2b' }
 $server = Start-Process "$root\bin\jarvis.cmd" "serve --host 127.0.0.1 --port 8000 --agent none $brain" -NoNewWindow -PassThru
 try {
     for ($i = 0; $i -lt 120; $i++) {
@@ -111,6 +113,19 @@ try {
                 $bytes = [Text.Encoding]::UTF8.GetBytes("$all")
                 $c.Response.StatusCode = 200
                 $c.Response.ContentType = 'text/plain; charset=utf-8'
+                $c.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+            } elseif ($ours -and $what -eq 'POST /talk' -and $c.Request.ContentLength64 -gt 0 -and $c.Request.ContentLength64 -le 65536) {
+                # the conversation to go on with: one small file, replaced each time; written beside it first so a crash cannot leave half a file
+                $text = (New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+                $null = $text | ConvertFrom-Json
+                [IO.File]::WriteAllText("$notes\talk\new.json", $text)
+                Move-Item -Force "$notes\talk\new.json" "$notes\talk\now.json"
+                $c.Response.StatusCode = 204
+            } elseif ($ours -and $what -eq 'GET /talk') {
+                $text = if (Test-Path "$notes\talk\now.json") { [IO.File]::ReadAllText("$notes\talk\now.json") } else { '{}' }
+                $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+                $c.Response.StatusCode = 200
+                $c.Response.ContentType = 'application/json; charset=utf-8'
                 $c.Response.OutputStream.Write($bytes, 0, $bytes.Length)
             } elseif ($ours -and $what -in 'POST /inbox', 'POST /read' -and $c.Request.ContentLength64 -gt 0 -and $c.Request.ContentLength64 -le 65536) {
                 $r = (New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd() | ConvertFrom-Json

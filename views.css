@@ -96,7 +96,7 @@ dialog .buttons button:first-child{margin-right:auto}
 .tick i{width:8px;height:8px;border-radius:50%;flex:none}
 .tick .follow{padding:0 4px;color:var(--sky)}
 #herepick{max-width:150px;background:#0b0f1a;color:var(--sky);font:500 12px/1.6 var(--body);padding:3px 6px}
-#maptime{position:fixed;z-index:2;left:var(--mapx,48%);top:64px;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;padding:8px 26px 10px;background:#060911d9;border:1px solid var(--line);border-radius:8px;pointer-events:none;white-space:nowrap}
+#maptime{position:fixed;z-index:2;left:var(--mapx,48%);top:64px;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;padding:8px 26px 10px;background:#060911d9;border:1px solid var(--line);border-radius:8px;pointer-events:auto;cursor:move;touch-action:none;user-select:none;white-space:nowrap}
 .map #maptime{display:flex}
 #maptime b{font-weight:500;font-size:13px;letter-spacing:.2em;color:#34d399}
 #mapclock{font-size:46px;font-weight:200;line-height:1.1;letter-spacing:.04em}
@@ -112,3 +112,25 @@ dialog .buttons button:first-child{margin-right:auto}
 .screen.stock iframe{flex:1;min-height:320px;width:100%;border:0}
 .departures{display:grid;gap:3px;margin-top:4px;padding-top:6px;border-top:1px solid var(--line);color:#34d399}.leaflet-popup-content .source{font-size:11px;color:#a5b4cb}
 .map.card #maptime{display:none}
+#learndialog h2{margin:0;font-size:14px}#stumbles{max-height:18vh;margin:8px 0;padding:0;list-style:none}#learnlist{max-height:34vh;margin:10px 0;padding:0;list-style:none}#learnlist .row{white-space:normal}#learndialog .buttons{margin-top:10px}
+#showlearned{flex:none;align-self:flex-start}
+#mapsteps{margin:4px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.6;max-width:min(560px,60vw);white-space:normal}#mapsteps:empty{display:none}#mapsteps a{color:#a5b4cb;font-size:11px;pointer-events:auto}
+#sources{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:680px;max-height:58px;overflow:auto;margin-top:6px}
+#sources:empty{display:none}
+#sources a{flex:none;text-decoration:none}
+.away #sources{grid-column:2;grid-row:3;justify-content:flex-start;max-height:26px;margin:2px 0 0}
+.away main:has(#sources:not(:empty)){height:112px}
+#docdialog{position:fixed;inset:0;margin:auto;width:min(720px,92vw);height:fit-content;z-index:30}#docname{margin:0 0 4px;font-size:15px;overflow-wrap:anywhere}#docresult{max-height:52vh;overflow:auto;margin:10px 0;white-space:pre-wrap;line-height:1.65}
+.panel{background:color-mix(in srgb,#060911 var(--card,60%),transparent)}
+.map .panel{backdrop-filter:blur(3px)}
+#maptime #mapfold{position:absolute;top:4px;right:4px;margin:0;padding:0 7px;line-height:20px}
+#maptime.folded{flex-direction:row;gap:10px;padding:4px 40px 4px 12px}
+#maptime.folded :is(small,#mapadd,#mapsteps){display:none}
+#maptime.folded #mapclock{font-size:18px}
+.map .stage>div{pointer-events:auto;cursor:move;touch-action:none;clip-path:circle(34% at 50% 50%)}
+.maponly :is(#side,#right,.stage,.talkbar){visibility:hidden}
+/* single lines of text sit right on the street names: never as see-through as the big cards */
+#maptime,.map :is(.top .chip,.talkbar .chip,.caption,#links a){background-color:color-mix(in srgb,#060911 max(var(--card,60%),84%),transparent)}
+.map:not(.maponly) #speaking{display:none}
+.talkbar details input[type=range]{width:110px}
+#eyebox{position:fixed;left:360px;top:64px;width:270px;z-index:25;touch-action:none}#eyebox[hidden]{display:none}#eye{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;transform:scaleX(-1);margin-bottom:6px}#eyebox.looking #eye{outline:2px solid #38bdf8}@media(max-width:900px){#eyebox{left:12px;width:200px}}
