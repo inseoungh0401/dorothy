@@ -290,6 +290,12 @@ function birthOf(who, notes) {
   for (const n of [...notes].reverse()) { let from = 0; const text = n.slice(17); for (const d of text.matchAll(/(?:19|20)\d\d\s*(?:년|[-.\/])\s*\d{1,2}\s*(?:월|[-.\/])\s*\d{1,2}\s*일?/g)) { const before = text.slice(from, d.index), last = Math.max(...names.map(w => before.lastIndexOf(w))), other = Math.max(...['와이프', '아내', '남편', '엄마', '어머니', '아빠', '아버지', '동생', '아들', '딸', '친구', '마스터', '아이'].filter(w => !names.some(x => x.includes(w) || w.includes(x))).map(w => before.lastIndexOf(w))); if (last >= 0 && last > other) return { ...birthIn(text.slice(d.index, d.index + 45).split(/[.]\s|이고|이야/)[0]), sex: /와이프|아내|부인|엄마|어머니|여동생|누나|언니|딸/.test(who) ? 'female' : /남편|아빠|아버지|남동생|형|오빠|아들/.test(who) ? 'male' : '' }; from = d.index + d[0].length; } }
   return null;
 }
+// "아빠한테 힘내라고 말해 줘": who in the room she is to speak to, or ''
+function speakTo(text) {
+  const t = text.replace(/[\s.,!?]+$/, ''); if (/문자|메일|카톡|카카오톡|전화|편지|메시지|디엠|뮤즈|메모|할\s*일/.test(t)) return '';
+  const m = t.match(/(?:^|\s)((?:(?:우리|내|제|여기|저기)\s+)?[가-힣]+?)(?:한테|에게|께|보고)(?:도|는)?\s+(?:.*?)(?:말|얘기|이야기|전|인사|소개|축하|칭찬|위로|응원|격려|사과|대답|안부)\S*\s*(?:좀\s*)?(?:해|전해|드려|건네|하)?\s*(?:줘요?|주세요|줄래요?|봐|달라고|드려)$/);
+  return m && !/^(?:나|저|너|내|우리|도로시|걔|누구)$/.test(m[1].trim()) ? m[1].trim() : '';
+}
 // what the user wants from a named control: on, off, press, a text to fill in, or a value to set
 function controlWish(text) {
   const t = text.replace(/[\s.,!?]+$/, '').replace(/^(?:(?:도로시야?|응|그래|아니|그리고|그럼|이제|저기)[\s,]+)+/, ''), give = '\\s*(?:줘요?|주세요|줄래요?|달라고|봐|놔|둬|라)?', after = '\\s*(?:버튼|단추|스위치|메뉴|탭|기능|칸|체크)?\\s*(?:을|를|은|는|으로|로)?\\s*(?:(?:좀|다시|한\\s*번(?:\\s*더)?|지금)\\s*)*';
@@ -705,7 +711,7 @@ async function briefing() {
   return `Here is your briefing. ${sky} You have ${n ? plural(n, 'task') : 'no tasks'} left and ${ahead ? plural(ahead, 'event') : 'no events'} ahead today.`;
 }
 // what is on the screen now, so answers fit the user's real lists
-const onScreen = () => '\n\nTasks left: ' + (pending().slice(0, 20).map(t => t.text).join('; ') || 'none') + '. Events today: ' + (todaysEvents().map(e => e.time + ' ' + e.title).join('; ') || 'none') + '. Timers running: ' + timers.length + '.\nYou see only these lists. Speaking is something you can really do, and everyone in the room hears you. So whatever can be done with words alone, do it at once instead of talking about it: greet, cheer up, thank, congratulate, comfort, introduce yourself, give a toast, tell a joke or a story. When it is meant for someone (Father, a friend, a guest, a child), always take it that they are standing beside the user and speak straight to them, warmly, in two or three sentences of your own, without calling them Master. Never say that they are not here, that you cannot, or that you told or will tell them. Love, pride, thanks and apologies passed on are the user's own: say that Master loves them or is grateful, never that you do. The manner, in new words fitting the moment each time, never these: (tell my dad to cheer up) Father, what a long road you have walked for this family. Master wants you to know he is behind you, so chin up. (tell my sister I am sorry) Dear sister, Master is truly sorry, and hopes you will forgive him. Only when the user asks for a phone call, a text message or a mail do you say that you cannot send it. Never invent tasks, events, news, mail or readings, and never say you did, added, opened or started something: in this answer you can only talk.';
+const onScreen = () => '\n\nTasks left: ' + (pending().slice(0, 20).map(t => t.text).join('; ') || 'none') + '. Events today: ' + (todaysEvents().map(e => e.time + ' ' + e.title).join('; ') || 'none') + '. Timers running: ' + timers.length + '.\nYou see only these lists. Speaking is something you can really do, and everyone in the room hears you: whatever can be done with words alone, such as a greeting, a toast, comfort, a joke or a story, do it at once instead of talking about it. When asked to introduce yourself, you are Dorothy, the maid and secretary of Master. Only a phone call, a text message or a mail is beyond you. Never invent tasks, events, news, mail or readings, and never say you did, added, opened or started something: in this answer you can only talk.';
 async function runRoutine(r) {
   if (mode === 'busy') return;
   if (r.does === 'say') return alarm(r.value);
