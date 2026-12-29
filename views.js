@@ -729,9 +729,11 @@ let topics = load('topics', []), tidying = false, tidyAt = 0;
 // the summaries that belong to a question, so that everything known about one subject comes along
 const topicsFor = question => { if (!sameItems(worthKeeping(notes))) return []; const lines = topics.filter(t => t.sum).map(t => '[' + t.title + '] ' + t.sum), text = topics.flatMap(t => t.sum ? [lines.find(l => l.startsWith('[' + t.title + ']'))] : []); return recall(question, text, 2); };
 const sameItems = items => items.map(i => i.line).join('\n') === load('topicsof', '');
+// the files follow the page; when the helper did not take them, the next look at the brain tries again
+const writeTopics = () => helperPost('/topics', topics.map(t => ({ name: t.title, text: topicFile(t) }))).then(() => save('topicsdue', false), err => { save('topicsdue', true); console.warn('topics', err); });
 async function tidyTopics() {
-  const items = worthKeeping(notes); if (tidying || sameItems(items)) return;
-  if (!items.length) { topics = []; save('topics', topics); save('topicsof', ''); return void helperPost('/topics', []).catch(err => console.warn('topics', err)); }
+  const items = worthKeeping(notes); if (tidying) return; if (sameItems(items)) return void (load('topicsdue', false) && writeTopics());
+  if (!items.length) { topics = []; save('topics', topics); save('topicsof', ''); return void writeTopics(); }
   tidying = true; if (view === 'brain') $('braincount').textContent = '주제별로 정리하는 중…';
   try {
     const reply = await chat([{ role: 'system', content: `You keep a personal knowledge base like an Obsidian vault for one user, in Korean. You get numbered notes. Sort them into broad topic notes, as one would name folders: 가족, 일, 여행, 음식, 건강 and so on. Few and wide: at most 10 topics, never one topic per note unless nothing else fits, and never a single sentence as a title. A note may belong to two topics. Keep the titles of the topics that exist when they still fit.
@@ -743,7 +745,7 @@ LINKS <titles of other topics it is connected with, separated by commas, or ->` 
     const made = topicsOf(reply || '', items); if (!made.length) throw new Error('빈 답');
     if (worthKeeping(notes).map(i => i.line).join() !== items.map(i => i.line).join()) return void tidySoon(); // changed meanwhile: sort again
     topics = made; save('topics', topics); save('topicsof', items.map(i => i.line).join('\n'));
-    await helperPost('/topics', made.map(t => ({ name: t.title, text: topicFile(t) }))).catch(err => console.warn('topics', err));
+    await writeTopics();
   } catch (err) { console.warn('topics', err); } finally { tidying = false; }
   if (view === 'brain') openBrain(true);
 }
