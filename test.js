@@ -95,7 +95,7 @@ assert.deepEqual(localCommand('김사장님 견적은 삼백만원이라고 기�
 assert.deepEqual(localCommand('기록에서 견적 찾아 줘'), { type: 'notes', text: '견적' });
 assert.equal(localCommand('기록 보여 줘').text, '');
 assert.equal(localCommand('내가 전에 견적 얼마라고 했지'), null);
-const { parseNotes, recall } = new Function(src.split('// LOGIC-START')[1].split('// LOGIC-END')[0] + 'return { parseNotes, recall };')();
+const { parseNotes, recall, kinOf, KIN, localCommand: mapWord } = new Function(src.split('// LOGIC-START')[1].split('// LOGIC-END')[0] + 'return { parseNotes, recall, kinOf, KIN, localCommand };')();
 const kept = parseNotes('# 2026-12-28\n\n- 09:10 기억: 김사장님 견적은 삼백만원\n- 10:00 나: 오늘 날씨 어때\n  도로시: Clear.\n\n# 2026-12-29\n- 11:00 나: 유튜브 열어 줘\n');
 assert.equal(kept[1], '2026-12-28 10:00 나: 오늘 날씨 어때 / 도로시: Clear.');
 assert.deepEqual(recall('내가 전에 김사장님 견적 얼마라고 했지?', kept), [kept[0]]);
@@ -272,3 +272,12 @@ console.log('screens ok');
 new Function([...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n') + '\n' + ['land.js', 'views.js'].map(f => require('fs').readFileSync(__dirname + '/' + f, 'utf8')).join('\n'));
 // the rules above are only part of the page: the rest must at least be readable
 for (const f of ['views.js', 'voice.html']) { const s = require('fs').readFileSync(__dirname + '/' + f, 'utf8'); for (const code of f.endsWith('.js') ? [s] : [...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])) new (require('vm').Script)(code, { filename: f }); }
+
+for (const [said, ...names] of [['아내의 여동생을 뭐라고 불러', '처제'], ['와이프 언니', '처형'], ['여동생 남편은 나한테 뭐야', '매제', '제부'], ['외삼촌의 아들은 나랑 무슨 사이야', '외사촌'], ['엄마 언니의 아들', '이종사촌'], ['아빠 누나의 남편', '고모부'], ['장모님한테 인사해 줘', '장모'], ['누나의 딸', '조카'], ['엄마의 아빠', '외할아버지']]) { const g = kinOf(said); assert.equal(g.length, 1, said); assert.deepEqual(g[0].map(k => k.names[0]), names, said); }
+assert.deepEqual(kinOf('이모랑 고모 차이가 뭐야').map(g => g[0].names[0]), ['이모', '고모']); assert.equal(kinOf('엄마 아빠한테 인사해 줘').length, 2);
+for (const said of ['이모티콘 보내 줘', '주사위 던져 줘', '동서남북', '형태가 이상해', '공장인데']) assert.deepEqual(kinOf(said), [], said);
+for (const k of KIN) for (const w of k.ways) for (const n of w.split(' ')) assert.ok(KIN.some(x => x.names[0] === n), w);
+assert.match(recall('매제 이름이 뭐야', ['2026-12-30 01:00 메모: 내 여동생의 남편 이름은 홍길동이야', '2026-12-30 01:01 메모: 고양이 이름은 나비야'])[0], /홍길동/);
+assert.equal(v.viewCommand('국제우주 정거장 iss가 어디 있어')?.name, '국제 우주정거장'); assert.equal(v.controlWish('내 조카 이름이 뭐야').bare, true); assert.equal(v.controlWish('전체 삭제 눌러 줘').bare, undefined);
+for (const said of ['안녕 도로시 아침에 주식부터 보자', '주식부터 보자', '주식 보자', '주식 페이지 열어 줘']) assert.equal(v.viewCommand(said)?.view, 'stock', said);
+for (const said of ['일반지도 켜 줘', '어지도 열어 줄래', '지도 켜 줘']) assert.equal(mapWord(said)?.place, '', said);

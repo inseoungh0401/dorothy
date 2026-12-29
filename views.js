@@ -218,14 +218,16 @@ function viewCommand(text) {
   t = t.replace(/인공\s*위성/g, '위성').replace(/스타\s*링크/g, '스타링크').replace(/우주\s*정거장/g, '우주정거장');
   if (/^(?:위성\s*)?(?:그만\s*따라가|따라가(?:기|는\s*거)\s*(?:좀\s*)?(?:멈춰|그만|꺼|중지|취소))/.test(t)) return { type: 'sat', name: '', on: false };
   const sky = !/지도|유튜브|네이버|구글|youtube|naver|google|뉴스|news/.test(t) && t.match(/^(?:지구본에서?\s*)?(.*?위성|스타링크|starlink|원웹|oneweb|카이퍼|gps|갈릴레오|베이더우|글로나스|톈궁|텐궁|천궁|(?:국제\s*|중국\s*)?우주\s*정거장|허블(?:\s*망원경)?|천리안\S*|아리랑\S*|무궁화\S*)\s*(?:들|만)?\s*(?:을|를|은|는|이|가|좀|도)?\s*(?:(?:다시|다|전부|모두|화면에서?|지금|좀)\s*)*(보여|보이게|켜|띄워|띠워|찾아|어디|표시|따라가|틀어|꺼|끄|숨겨|안\s*보이게|지워|없애|치워|닫아|가려|그만)/);
+  const up = t.match(/^(.*(?:우주\s*정거장|망원경|인공위성|위성|iss))(?:\s*iss)?\s*(?:이|가|은|는)?\s*(?:지금\s*)?어디/); if (up) return { type: 'sat', name: /iss|정거장/.test(up[1]) && !/중국|톈궁|천궁/.test(up[1]) ? '국제 우주정거장' : up[1].trim(), on: true };
   if (sky) return { type: 'sat', name: sky[1].trim(), on: !/꺼|끄|숨겨|안|지워|없애|치워|닫아|가려|그만/.test(sky[2]) };
   const paper = !/유튜브|네이버|구글|youtube|naver|google/.test(t) && (t.match(/^(.*?)\s*(?:뉴스|헤드라인)\s*(?:를|은|는|가|좀)?\s*(?:(?:뭐|뭔|무슨|어때|알려|읽어|들려|보여|있|틀어|켜|요약|정리|말해|브리핑).*)?$/) || t.match(/^(?:what(?:'s| is|s) |tell me |read |give me |open |any )?(?:me )?(?:the )?(.*?)\s*news(?: today)?$/));
   if (paper && !/번째?$|^그|첫/.test(paper[1].trim())) return { type: 'news', topic: topicOf(paper[1]) };
   // "아니 컨트롤 룸으로 가 메인으로 가 메인 홈페이지로가": nothing in it but the main screen
   if (/컨트롤\s*룸|메인|홈/.test(t) && !t.replace(/컨트롤\s*룸|메인|홈|처음|첫|대시보드|화면|페이지|아니|도로시야?|다시|으로|로|돌아|가자|가|열어|보여|줘|좀|달라고|달라|라고|\s/g, '')) return { type: 'view', view: '' };
+  t = t.replace(/^(?:(?:안녕(?:하세요)?|도로시야?|아침에(?:는)?|오늘은?|우선|먼저|일단|이제|그럼)[\s,]+)+/, '').replace(/부터\s*(?:먼저\s*)?(?=보|열|띄|켜)/, ' ');
   for (const [view, name] of Object.entries(VIEWS)) {
     const n = '(?:' + name.source + ')';
-    if (new RegExp('^' + n + '\\s*(?:화면|페이지|탭|창)?\\s*(?:좀\\s*)?(?:으로|로|을|를|좀)?\\s*(?:열어|보여|띄워|켜|이동(?:해)?|가|돌아가)\\s*(?:줘|줘요|줘봐|주세요|줄래|봐|자|달라.*)?$|^(?:(?:도로시야?|아니)\\s+)*' + n + '(?:\\s*(?:나오는|보이는|보는|있는))?\\s*(?:화면|페이지)?(?:\\s*말이야)?$|^(?:please )?(?:(?:open|show|show me|go to|go) )?(?:the )?' + n + '(?: screen| page| view)?(?: open)?(?: please)?$').test(t)) return { type: 'view', view };
+    if (new RegExp('^' + n + '\\s*(?:화면|페이지|탭|창)?\\s*(?:좀\\s*)?(?:으로|로|을|를|좀)?\\s*(?:열어|보여|보자|볼까|볼래|띄워|켜|이동(?:해)?|가|돌아가)\\s*(?:줘|줘요|줘봐|주세요|줄래|봐|자|달라.*)?$|^(?:(?:도로시야?|아니)\\s+)*' + n + '(?:\\s*(?:나오는|보이는|보는|있는))?\\s*(?:화면|페이지)?(?:\\s*말이야)?$|^(?:please )?(?:(?:open|show|show me|go to|go) )?(?:the )?' + n + '(?: screen| page| view)?(?: open)?(?: please)?$').test(t)) return { type: 'view', view };
   }
   return null;
 }
@@ -307,7 +309,7 @@ function controlWish(text) {
   const more = t.match(new RegExp('^(.+?)\\s*(?:을|를|은|는)?\\s*(?:(?:좀|조금|더)\\s*)*(올려|높여|키워|진하게|세게|낮춰|내려|줄여|연하게|투명하게|약하게)\\s*(?:해)?' + give + '$')); if (more) return { name: more[1], act: /올려|높여|키워|진하|세게/.test(more[2]) ? 'up' : 'down' };
   const color = t.match(new RegExp('^(.+?)\\s*(?:색깔?|컬러)?\\s*(?:을|를|은|는)?\\s*(빨간|빨강|주황|노란|노랑|초록|녹|파란|파랑|하늘|남|보라|분홍|핑크|흰|하얀|회)색?\\s*(?:으로|로)\\s*(?:해|바꿔|변경해)' + give + '$')); if (color) return { name: color[1], act: 'color', value: color[2] };
   const turn = t.match(new RegExp('^(.+?)' + after + '(켜|틀어|돌려|시작\\s*해|체크\\s*해|꺼|끄|멈춰|정지\\s*해|숨겨|없애|해제\\s*해|중지\\s*해|그만)' + give + '$')); if (turn) return { name: turn[1], act: /켜|틀어|돌려|시작|^체크/.test(turn[2]) ? 'on' : 'off' };
-  const push = t.match(new RegExp('^(.+?)' + after + '(?:눌러|클릭\\s*해|선택\\s*해|골라|열어|펼쳐|펴|접어|보여|실행\\s*해|바꿔|가|해)' + give + '$')); return { name: push ? push[1] : t, act: 'press' };
+  const push = t.match(new RegExp('^(.+?)' + after + '(?:눌러|클릭\\s*해|선택\\s*해|골라|열어|펼쳐|펴|접어|보여|실행\\s*해|바꿔|가|해)' + give + '$')); return { name: push ? push[1] : t, act: 'press', ...(push ? {} : { bare: true }) };
 }
 const plainName = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 // what goes into the topic notes: things told, learned and written down, never commands
@@ -836,13 +838,14 @@ const CONTROLS = 'button,a[href],summary,input,select,textarea';
 const inDialog = () => [...document.querySelectorAll('dialog[open]')].at(-1);
 // early: switches, sliders and dialogs, before other rules take the words. Later: any other control, when no rule knew the sentence
 function controlCommand(text, late) {
-  const wish = controlWish(text), want = plainName(wish.name), box = inDialog(); if (!want) return null;
+  const wish = controlWish(text), want = plainName(wish.name), box = inDialog(); if (!want || wish.bare && /뭐|무슨|무엇|누구|누가|어디|언제|몇|왜|어때|어떻|얼마|\?|(?:니|까|냐|나요)$/.test(wish.name)) return null;
   const all = [...(box || document).querySelectorAll(CONTROLS)].filter(el => !['start', 'typed'].includes(el.id) && !el.disabled && (el.checkVisibility() || el.closest('[data-screen]') && !el.closest('dialog') || el.closest('details')));
   const kind = el => ({ on: isSwitch(el), off: isSwitch(el), fill: el.matches('input:not([type=checkbox],[type=range],[type=color]),textarea'), set: el.type === 'range', up: el.type === 'range', down: el.type === 'range', color: el.type === 'color', press: !el.matches('input:not([type=checkbox]),select,textarea') })[wish.act];
   const list = wish.act === 'press' && all.filter(el => el.matches('select')).map(el => [el, [...el.options].find(o => plainName(o.textContent) === want)]).find(([el, o]) => o && el.checkVisibility()); if (list && (box || late)) return { type: 'control', name: wish.name, act: 'choose', value: list[1].value, el: list[0] };
   const fits = all.filter(el => (kind(el) || late && (wish.act === 'on' || wish.act === 'off') && el.matches('button,a[href],summary')) && namesOf(el).includes(want)).sort((a, b) => b.checkVisibility() - a.checkVisibility() || isSwitch(b) - isSwitch(a));
   const el = fits[0]; if (!el) return null;
   if (!box && !late && (wish.act === 'press' || wish.act === 'fill' && !/검색|찾기|지역|종목/.test(want))) return null;
+  if (wish.bare && el.closest('[data-screen="brain"] .scroll, .leafrow')) return null; // a note is something to talk about, not a button to press
   if (late && el.closest('#gcities,#lcities,#viewnav')) return null; // cities and pages have their own rules
   return { type: 'control', name: wish.name, act: wish.act, value: wish.value, el };
 }
@@ -1409,13 +1412,6 @@ async function routeTimes({ ride, hour, minute = 0, half = '', now }) {
   const word = { 버스: 'bus', 기차: 'train', 지하철: 'subway' };
   return 'The next departures to ' + ends[1] + ': ' + list.slice(0, 3).map(({ l }) => word[kindOf(l)] + ' ' + (l.routeShortName || '') + ' at ' + new Date(l.startTime).toLocaleTimeString('en-US', { timeZone: zone, timeStyle: 'short' })).join(', ') + '. The first leaves from ' + list[0].l.from.name + (abroad(base) ? ', in local time.' : '.');
 }
-
-// D:\Dorothy\talk\now.json: go on where the talk stopped, also after a reload or a restart
-const talkReady = notesReady.then(() => api(HELPER + '/talk')).then(kept => {
-  const turns = (Array.isArray(kept.turns) ? kept.turns : []).filter(t => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string').slice(-20);
-  if (history.length > 1 || !turns.length) return;
-  history.push(...turns); lastTime = +kept.time || 0; routeNow = kept.route || null; lastAsked = turns.filter(t => t.role === 'user').at(-1)?.content || '';
-}).catch(err => console.warn('talk', err));
 
 // ---- her eye: the small AI on this computer (Ollama) looks at one still when something is asked, and only its words go to the big one
 const SEES = 'http://127.0.0.1:11434/api/chat', seer = body => api(SEES, { method: 'POST', signal: AbortSignal.timeout(40000), body: JSON.stringify({ model: 'qwen3.5:2b', stream: false, think: false, keep_alive: '10m', ...body }) });
