@@ -457,6 +457,17 @@ const amountOf = s => [[Math.floor(s / 3600), 'hour'], [Math.floor(s / 60) % 60,
   .filter(([n]) => n).map(([n, unit]) => n + ' ' + unit + (n === 1 ? '' : 's')).join(' ');
 const KO_SITES = { 유튜브: 'youtube', 네이버: 'naver', 구글: 'google', 지메일: 'gmail', 넷플릭스: 'netflix', 인스타그램: 'instagram', 인스타: 'instagram' };
 const KO_NUMBERS = { 이십: 20, 삼십: 30, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 한: 1, 두: 2, 세: 3, 네: 4, 열: 10, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 십: 10 };
+// "메모에 ... 저장해 줘", "... 기록해 줘", "메모해 줘 ...": written to the notes. No text: it means what was just said
+function memoCommand(text) {
+  const t = text.replace(/[\s.,!?]+$/, '').replace(/^(?:(?:도로시야?|dorothy|응|그래|아니|그리고)[\s,]+)+/i, '');
+  const give = '(?:\\s*(?:줘요?|주세요|줄래요?|놔|둬|봐))', to = '메모(?:장)?(?:\\s*(?:에다가?|에도?|로|으로))?', it = '(?:이거|이것|그거|그것|이걸|그걸|방금\\s*(?:거|한\\s*말))(?:\\s*(?:도|좀|를|을))*';
+  const write = '(?:(?:저장|기록|메모|추가|입력)\\s*(?:좀\\s*)?해|적어|써|남겨|넣어)', any = write + give + '?', trim = s => s.replace(/^[\s,.:]+|[\s,]+$/g, '').replace(new RegExp('^' + it + '\\s+'), '').replace(new RegExp('[\\s,.]+' + it + '$'), '').replace(/(?:이?라고|(?:는|다는|라는)\s*(?:거|걸|것))$/, '');
+  if (new RegExp('^(?:' + to + '\\s*)?(?:' + it + '\\s*)?(?:' + to + '\\s*)?(?:' + write + give + '[\\s,.]*)+$').test(t)) return { type: 'memo', text: '' };
+  if (/할\s*일|일정|캘린더|스케줄|루틴|도시|파일|서류|문서|사진|버튼/.test(t) && !/메모/.test(t)) return null;
+  const m = t.match(new RegExp('^' + to + '\\s+(.+?)\\s*' + any + '$')) || t.match(new RegExp('^(.+?)[\\s,.]+' + to + '\\s*' + any + '$')) || t.match(new RegExp('^(.+?)[\\s,.]*(?:기록|메모)\\s*(?:좀\\s*)?해' + give + '$'))
+    || t.match(new RegExp('^(.+?(?:[야다요어아해]|라고|' + it + '))[\\s,.]+저장\\s*(?:좀\\s*)?해' + give + '$')) || t.match(new RegExp('^(?:' + to + '\\s*)?(?:' + it + '\\s*)?(?:기록|메모|저장)\\s*(?:좀\\s*)?해' + give + '[\\s,.:]+(.+)$'));
+  const words = m && trim(m[1]); return words ? { type: 'memo', text: words } : null;
+}
 function koreanCommand(text) {
   let t = text.toLowerCase().replace(/[\s.,!?]+$/, '');
   for (const ko in KO_SITES) t = t.replaceAll(ko, KO_SITES[ko]);
@@ -468,12 +479,10 @@ function koreanCommand(text) {
   if (press) return { type: 'press', text: press[1] };
   const done = said.match(/^(.+?)\s*완료\s*(?:했어|(?:로\s*)?(?:표시|체크|처리)?\s*(?:해\s*)?(?:줘|주세요)?)$/);
   if (done) return { type: 'done', text: done[1] };
-  const memo = said.match(/^메모(?:장)?에?\s+(.+?)(?:이?라고)?\s*(?:적어|써|추가해|입력해)\s*(?:줘|줘요|주세요)?$/);
-  if (memo) return { type: 'memo', text: memo[1] };
   const fact = said.match(/^(?:이거\s*)?(.+?)(?:이?라고|라는\s*(?:거|걸|것)|(?:는|은)?\s*(?:거|걸|것))?\s*기억해\s*(?:줘|줘요|주세요|둬|놔)?$/);
   if (fact) return { type: 'fact', text: fact[1] };
-  const look = said.match(/^(?:내\s*)?(?:기록|노트)(?:에서|에|을|를)?\s*(.*?)\s*(?:을|를)?\s*(?:찾아|검색해|보여|열어)\s*(?:줘|줘요|주세요|봐)?$/);
-  if (look) return { type: 'notes', text: look[1] };
+  const look = said.match(/^(?:내\s*)?(?:기록|노트|메모(?!장))(?:에서|에|을|를)?\s*(.*?)\s*(?:을|를)?\s*(?:찾아|검색해|보여|열어)\s*(?:줘|줘요|주세요|봐)?$/);
+  if (look) return { type: 'notes', text: /^(?:내\s*)?메모/.test(said) ? ('메모 ' + look[1]).trim() : look[1] };
   const map = /지도/.test(t) && !/naver|google/.test(t) && t.match(/(닫|꺼(?!내)|끄|줄여|작게|접어|치워)|(보여|켜|열|크게|펼|전체|띄|확대|꺼내)/);
   if (map) return { type: 'map', open: !map[1], place: map[1] ? '' : t.replace(/지도(에서|에|를|로)?|(보여|켜|열|크게|펼|전체|띄|확대|꺼내).*$/g, ' ').replace(/(^|\s)좀(?=\s|$)/g, ' ').trim().replace(/[을를]$/, '') };
   if (/(타이머|알람|알림).*(취소|꺼|끄|멈춰|그만)/.test(t)) return { type: 'cancel' };
@@ -1052,7 +1061,13 @@ async function run(c) {
     const n = showNotes();
     return n ? 'I found ' + n + (n === 1 ? ' note.' : ' notes.') + ' They are on your screen.' : 'I could not find that in your notes.';
   }
-  if (c.type === 'memo') { const m = $('memo'); m.value += (m.value ? '\n' : '') + c.text; m.dispatchEvent(new Event('input')); return 'Done.'; }
+  if (c.type === 'memo') {
+    const box = savedBox; savedBox = '';
+    if (!c.text) return 'What shall I write down? Tell me, and end with: save it.';
+    if (SECRET.test(c.text)) return 'I do not keep passwords or account numbers.';
+    await note('메모', c.text); if (box && $('memo').value.trim() === box) { $('memo').value = ''; $('memo').oninput(); }
+    return 'I saved it in your memos.';
+  }
   if (c.type === 'map') {
     // on the globe, "시드니로 가 줘" turns the globe; only the word map leaves it
     if (c.open && c.place && view === 'globe' && !/지도|\bmap\b/i.test(spokenWords)) { const spot = await findSpot(c.place); if (!spot) return 'I could not find that place, Master.'; openCity(spot); return 'Here is ' + spokenName(spot) + ', Master.'; }
@@ -1080,13 +1095,13 @@ const chat = async (messages, temperature = 0.7, longest = 1024) => {
   took.llm = Date.now() - began;
   return (data.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>|\p{Extended_Pictographic}/gu, '').trim();
 };
-let lastAsked = '', lastReply = '', lastTime = 0, lastType = '', doubted = null, museNext = false;
+let savedBox = '', lastAsked = '', lastReply = '', lastTime = 0, lastType = '', doubted = null, museNext = false;
 // "그럼 기차는?" after a route becomes "토론토에서 해밀턴 가는 기차는 몇 시에 있어", so every rule below understands it
 const keepTalk = () => helperPost('/talk', { time: Date.now(), turns: history.slice(1).slice(-20).map(h => ({ role: h.role, content: h.content.slice(0, 600) })), route: routeNow }).catch(err => console.warn('talk', err));
 async function inContext(text) {
   const old = history.length < 3 || Date.now() - lastTime > 7200000;
   if (old && KOREAN.test(text) || docWait || doubted || museNext || MAIL.test(text) || SECRET.test(text) || museRequest(text) || isFiller(text)) return text;
-  const plain = openWord(text), local = verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || linkCommand(text) || agendaCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  const plain = openWord(text), local = memoCommand(text) || verseCommand(text) || lookCommand(text, !!sight) || docCommand(text, docOpen) || brainCommand(text, view === 'brain') || tellCommand(text, !!(reading.length || guiding)) || guideCommand(text) || linkCommand(text) || agendaCommand(text) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   if (!leansOn(text, local, weatherPlace(text))) return text;
   $('status').textContent = '앞 이야기와 이어 보는 중';
   const talk = old ? '(none)' : history.slice(1).slice(-6).map(h => (h.role === 'user' ? 'User: ' : 'Assistant: ') + h.content.slice(0, 400)).join('\n');
@@ -1109,6 +1124,8 @@ async function ask(said) {
   said = unnamed(said); if (!said) { keepTrail({ heard: spokenWords, reply: 'Yes, Master?' }); return greet(); }
   if (isScrap(said)) { $('heard').textContent = said; $('text').textContent = UNCLEAR; keepTrail({ heard: spokenWords, reply: UNCLEAR }); await speak(UNCLEAR); return setMode('command'); }
   if (/^(?:도로시야?\s+)?(?:(?:이거|그거|이것|그것|방금\s*(?:거|한\s*말))\s*(?:도|좀)?\s*)?(?:꼭\s*)?기억해\s*(?:줘|둬|놔|주세요)?[\s.!]*$/.test(said) && lastAsked && !sight) said = lastAsked.replace(/[\s.!]+$/, '') + '라고 기억해 줘';
+  // "save this": what is typed in the memo box, or else the last thing said
+  if (memoCommand(said)?.text === '') { const box = $('memo').value.trim(), was = box || memoCommand(lastAsked)?.text || lastAsked; if (was) said = '메모에 ' + was.replace(/[\s.!]+/g, ' ').trim() + ' 저장해 줘'; if (box && !SECRET.test(box)) savedBox = box; }
   const mended = lastAsked && misheard(said, lastAsked), command = mended || await inContext(said);
   const asked = Date.now(), before = lastAsked, answered = lastReply, awaited = museNext; lastAsked = command; museNext = false;
   $('heard').textContent = bare(command) !== bare(said) ? said + ' → ' + command : said; $('text').textContent = '';
@@ -1116,9 +1133,9 @@ async function ask(said) {
   $('sources').replaceChildren();
   const doubt = doubted, soon = asked - lastTime < 180000, plain = openWord(command); doubted = null; lastTime = asked;
   const place = weatherPlace(command);
-  let local = verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || linkCommand(command) || agendaCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
+  let local = memoCommand(command) || verseCommand(command) || docAnswer(command) || lookCommand(command, !!sight) || docCommand(command, docOpen) || brainCommand(command, view === 'brain') || tellCommand(command, !!(reading.length || guiding)) || guideCommand(command) || linkCommand(command) || agendaCommand(command) || timesCommand(plain) || viewCommand(plain) || localCommand(plain, mapOpen || view === 'globe');
   // asked twice in three minutes: something was wrong with the answer. Timers and the like are simply wanted twice, and a failed try is a retry.
-  const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
+  const twice = soon && command === said && bare(command) && bare(command) === bare(before) && !['timer', 'todo', 'memo', 'verse', 'doc', 'eye', 'look', 'times', 'press', 'close', 'done', 'cancel'].includes(lastType) && !/try again|I could not/i.test(answered);
   const fixing = doubt && !twice && local?.type !== 'verse' && (isCorrection(command) || !local && place === null);
   let asking = '', did = local?.type;
   if (twice && !doubt) { doubted = { asked: before, answered }; asking = 'You asked me that twice. Was my answer wrong? Tell me what you wanted instead.'; }
@@ -1178,7 +1195,7 @@ async function ask(said) {
   $('lag').textContent = ((Date.now() - asked) / 1000).toFixed(1) + '초';
   $('turns').textContent = ++turns;
   keepTrail({ heard: said, understood: command, by: asking ? 'asked back' : local ? 'rule' : trail.picked ? 'model' : 'other', from, to: mapOpen ? 'map ' + here.name : view || 'main', reply: reply.slice(0, 600), seconds: (Date.now() - began) / 1000, action: trail.action || (local && { type: local.type }) });
-  if (!['notes', 'fact', 'verse'].includes(local?.type)) note('나', said, local?.type === 'doc' ? '서류 이야기는 기록하지 않아요' : did === 'agenda' ? '일정 내용은 기록하지 않아요' : reply).catch(err => { $('notelist').textContent = '기록을 저장하지 못했어요 (' + err.message + ')'; });
+  if (!['notes', 'fact', 'memo', 'verse'].includes(local?.type)) note('나', said, local?.type === 'doc' ? '서류 이야기는 기록하지 않아요' : did === 'agenda' ? '일정 내용은 기록하지 않아요' : reply).catch(err => { $('notelist').textContent = '기록을 저장하지 못했어요 (' + err.message + ')'; });
   if (local?.type === 'verse') await speak(verseAloud(reply, versesEnglish)); else await speak(reply);
   setMode('command');
 }

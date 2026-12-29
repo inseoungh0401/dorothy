@@ -315,7 +315,7 @@ ACTION times (when the next buses or trains leave on the route just shown)
 ACTION briefing
 ACTION timer <minutes>
 ACTION cancel (all timers)
-ACTION todo <text to add>
+ACTION todo <text to add> (only something the user still has to do; a fact about them or others, such as a name, birthday or liking, is CHAT)
 ACTION todos (what is left to do)
 ACTION open <youtube|naver|google|gmail|netflix|instagram>
 ACTION youtube <what to play or find there>
